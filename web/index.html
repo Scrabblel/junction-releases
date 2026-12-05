@@ -2191,14 +2191,14 @@ const INSTALL_VIA = {
 const PREFS_KEY = 'junction.prefs.v1';
 // Which launcher's copy a game uses when you own it on several, first wins. Installed copies always go first.
 const LAUNCHER_ORDER = ['steam', 'gog', 'epic', 'ubisoft', 'ea', 'battlenet', 'rockstar', 'xbox', 'manual'];
-function loadPrefs() {
-  const defaults = { favorites: [], hidden: [], shown: [], manual: [], sort: 'recent', scope: 'all',
+function loadPrefs(saved) {
+  const defaults ={ favorites: [], hidden: [], shown: [], manual: [], sort: 'recent', scope: 'all',
                      wishlist: [], unwished: [], showOwned: false,
                      launcherOrder: LAUNCHER_ORDER.slice(), collections: [], density: 'covers', theme: 'dark',
                      layout: 'console', style: 'junction',
                      uninstalledOpen: true, showFilters: false, accountsOpen: false, playWith: {}, wishAdded: {}, wishSort: 'cut' };
   try {
-    const p = Object.assign(defaults, JSON.parse(localStorage.getItem(PREFS_KEY)) || {});
+    const p = Object.assign(defaults, saved || JSON.parse(localStorage.getItem(PREFS_KEY)) || {});
     for (const l of LAUNCHER_ORDER) {
       if (!p.launcherOrder.includes(l)) p.launcherOrder.splice(Math.min(LAUNCHER_ORDER.indexOf(l), p.launcherOrder.length), 0, l);
     }
@@ -2206,7 +2206,40 @@ function loadPrefs() {
   }
   catch { return defaults; }
 }
-function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {} }
+function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {} keepSaved('prefs', prefs); }
+
+// In the app, the preferences and covers are kept in files next to Junction's settings (preferences.json and
+// covers.json): the page's own storage is only a quick copy for opening at once, and it can get cleared. At the start
+// the files win; when there are none yet, what the page has is saved to them, so nothing made before is lost.
+const savedSync = { ready: false, chain: Promise.resolve() };
+function keepSaved(name, data) {
+  if (!savedSync.ready) return;  // the files are read first (syncSaved), so a save can't put an older copy over them
+  const copy = JSON.parse(JSON.stringify(data));  // as it is now, even when an earlier save is still going
+  // One at a time, in order: the last change is the one that stays.
+  savedSync.chain = savedSync.chain.then(() => window.pywebview.api.save_saved(name, copy)).catch(() => {});
+}
+async function syncSaved() {
+  if (!host.inApp) return;
+  let saved;
+  try { saved = await window.pywebview.api.get_saved(); } catch { return; }
+  if (!saved) return;
+  const toFile = [];
+  if ('prefs' in saved) {  // left out: the file couldn't be read just now, so the page keeps its copy
+    if (saved.prefs) {
+      prefs = loadPrefs(saved.prefs);
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch {}
+    } else toFile.push('prefs');
+  }
+  if ('covers' in saved) {
+    if (saved.covers) {
+      customCovers = saved.covers;
+      try { localStorage.setItem(COVERS_KEY, JSON.stringify(customCovers)); } catch {}
+    } else toFile.push('covers');
+  }
+  savedSync.ready = true;
+  for (const name of toFile) keepSaved(name, name === 'prefs' ? prefs : customCovers);
+  applyLook();
+}
 
 let lib = { games: [], launchers: {} };
 let prefs = loadPrefs();
@@ -4589,11 +4622,16 @@ function renderWishlist() {
 // Where the wishlist lives, said once on its page: starring in Junction never changes Steam.
 const wishNote = () => `Games you star in Junction are kept on this PC; they don’t go on your Steam wishlist. Your Steam wishlist shows here too, when it’s public. A game leaves the wishlist once it’s in your library.${host.inApp ? ' Junction tells you when a game here goes on sale or gets cheaper. Turn that off under your picture → Preferences.' : ''}`;
 
-// ---------- custom covers (kept in this browser) ----------
+// ---------- custom covers (in the app: covers.json, see keepSaved; outside it: this browser) ----------
 const COVERS_KEY = 'junction.covers.v1';
 let customCovers = {};
 try { customCovers = JSON.parse(localStorage.getItem(COVERS_KEY)) || {}; } catch {}
-function saveCovers() { try { localStorage.setItem(COVERS_KEY, JSON.stringify(customCovers)); return true; } catch { return false; } }
+function saveCovers() {
+  let ok = true;
+  try { localStorage.setItem(COVERS_KEY, JSON.stringify(customCovers)); } catch { ok = false; }
+  keepSaved('covers', customCovers);
+  return ok || savedSync.ready;  // a full browser storage doesn't matter when the file has it
+}
 const customCover = t => t && (customCovers[t.id] || (t.copies || []).map(c => customCovers[c.id]).find(Boolean)) || null;
 
 function coverDialog(t) {
@@ -7469,6 +7507,7 @@ $('#win-ctl').addEventListener('click', e => {
     <span class="ei">${ICON.download}</span><b>Finding your games</b><p id="scan-progress">Starting…</p>
     <p>The first scan takes a minute or two; after that Junction opens straight away.</p></div></div>`;
   await host.ready();
+  await syncSaved();
   host.running().then(m => window.junctionRunning(m)).catch(() => {});
   ownTitleBar();
   syncBigScreen();

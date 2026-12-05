@@ -726,6 +726,28 @@ class Api:
             self._start(False)  # the sales on DLC, in that country's prices
         return {"ok": True, "changed": code != before}
 
+    # ---------- what the page saves for the person (favourites, collections, covers...) ----------
+
+    def get_saved(self):
+        """{"prefs": {...} | None, "covers": {...} | None}; a file that couldn't be read just now is left out, so the
+        page keeps its own copy and doesn't save "nothing" over it."""
+        out = {}
+        for name in config.PAGE_FILES:
+            data = config.read_page_file(name)
+            if not isinstance(data, config.Unread):
+                out[name] = data
+        return out
+
+    def save_saved(self, name, data):
+        if name not in config.PAGE_FILES or not isinstance(data, dict):
+            return {"error": "Junction can't save that."}
+        try:
+            config.write_page_file(name, data)
+        except (OSError, ValueError) as e:
+            logging.getLogger("junction").warning("Couldn't save %s: %s", name, e)
+            return {"error": "Junction couldn't save that just now."}
+        return {"ok": True}
+
     # ---------- settings: the API keys, entered in the app ----------
 
     def get_settings(self):

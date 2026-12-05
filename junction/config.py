@@ -169,6 +169,50 @@ def protect_saved_keys():
             save_settings(load_settings())
 
 
+# What the page saves for the person: favourites, hidden games, collections, games added by hand, wishlist stars and
+# the look ("prefs"), and the covers they picked ("covers"). The page keeps a copy in its own storage too, so it opens
+# at once, but that storage can be cleared, and it belongs to the page's local address: these files are what counts.
+PAGE_FILES = {"prefs": "preferences.json", "covers": "covers.json"}
+PAGE_FILE_MAX = 64 * 1024 * 1024  # covers are pictures; a page asking to save more than this is broken
+_page_lock = threading.RLock()
+
+
+def page_file(name):
+    return os.path.join(SETTINGS_DIR, PAGE_FILES[name])
+
+
+def read_page_file(name):
+    """The saved object, None when there's none yet, or Unread when the file couldn't be read just now (or is damaged,
+    which is kept aside): the page then keeps what it has, and doesn't take "nothing" for the truth."""
+    path = page_file(name)
+    with _page_lock:
+        try:
+            data = read_held(lambda: _read_json(path))
+            return data if isinstance(data, dict) else None
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return Unread()
+        except ValueError:
+            try:
+                os.replace(path, path + ".damaged")
+            except OSError:
+                pass
+            return Unread()
+
+
+def write_page_file(name, data):
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if len(text) > PAGE_FILE_MAX:
+        raise ValueError("too big to save")
+    path = page_file(name)
+    with _page_lock:
+        os.makedirs(SETTINGS_DIR, exist_ok=True)
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            f.write(text)
+        replace_file(path + ".tmp", path)
+
+
 _cache_lock = threading.RLock()
 
 

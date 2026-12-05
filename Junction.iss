@@ -131,7 +131,7 @@ begin
        (Pos(Lowercase(ExpandConstant('{app}')), Lowercase(Cmd)) > 0) then
       RegDeleteValue(HKCU, RunKey, 'Junction');
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
-    if MsgBox('Also remove your Junction settings, keys and play time from this PC?'#13#10#13#10 +
+    if MsgBox('Also remove your Junction settings, keys, play time, favourites and collections from this PC?'#13#10#13#10 +
               'Choose No to keep them for when you install Junction again.',
               mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     begin
