@@ -25,7 +25,7 @@ import webbrowser
 import webview
 
 from . import (art, config, ea_account, epic_account, keys, launchers, library, live_store, logs, pad, playtime, running,
-               signins, startup, steam_switch, titlebar, ubisoft_account, updates)
+               signins, startup, steam_switch, titlebar, ubisoft_account, updates, xbox_progress)
 
 LIB_VERSION = 1          # bump when the cached library's shape changes
 ACH_TTL = 10 * 60        # seconds a game's achievements stay cached
@@ -131,6 +131,7 @@ class Api:
         self._after_play = {}  # game id -> the latest close's reread (a newer close of the same game replaces it)
         self._after_play_lock = threading.Lock()
         self._epic_latest = {}  # Epic app name -> its newest version (signed in to Epic), for its updates
+        self._xbox_names, self._xbox_asking = None, set()  # Store id -> name, for Xbox downloads not installed yet
         self._sign_in_lock = threading.Lock()
         self._programs_lock = threading.Lock()  # one "Start this program?" at a time
         self._updates = updates.Updater(lambda info: self._js(f"window.junctionUpdate && junctionUpdate({json.dumps(info)})"))
@@ -560,12 +561,47 @@ class Api:
 
     def get_downloads(self):
         out = []
-        for read in (launchers.steam_downloads, self._epic_updates):
+        for read in (launchers.steam_downloads, self._epic_updates, self._xbox_downloads):
             try:
                 out += read()
             except Exception:  # noqa: BLE001 - one launcher's odd file doesn't hide the other's
                 pass
         return out
+
+    def _xbox_downloads(self):
+        def installed(identity):
+            g = self._game(f"xbox:{identity}")
+            return bool(g and g.get("installed"))
+        return xbox_progress.downloads(self._xbox_name, installed)
+
+    def _xbox_name(self, package, store):
+        """An Xbox download's game name: from the library when it's installed (an update), else from the Microsoft
+        Store's catalog (looked up once, in the background, and remembered)."""
+        g = self._game(f"xbox:{package.split('_', 1)[0]}")
+        if g:
+            return g["name"]
+        if not store:
+            return None
+        if self._xbox_names is None:
+            self._xbox_names = config.read_cache("xbox_names.json", {}) or {}
+        if store in self._xbox_names:
+            return self._xbox_names[store]
+        if store not in self._xbox_asking:
+            self._xbox_asking.add(store)
+            threading.Thread(target=self._look_up_xbox_name, args=(store,), daemon=True).start()
+        return "Xbox game"
+
+    def _look_up_xbox_name(self, store):
+        try:
+            data = art.get_json("https://displaycatalog.mp.microsoft.com/v7.0/products?" + urllib.parse.urlencode(
+                {"bigIds": store, "market": "US", "languages": "en-US"}))
+            name = data["Products"][0]["LocalizedProperties"][0]["ProductTitle"]
+        except (*config.NET_ERRORS, KeyError, IndexError, TypeError):
+            self._xbox_asking.discard(store)  # ask again at a later look
+            return
+        if isinstance(name, str) and name.strip():
+            self._xbox_names[store] = name.strip()
+            config.write_cache("xbox_names.json", self._xbox_names)
 
     # ---------- game page details ----------
 
@@ -914,6 +950,7 @@ class Api:
             return
         self._quitting = True
         self._tracker.flush()
+        xbox_progress.stop()
         if self._tray:
             try:
                 self._tray.stop()

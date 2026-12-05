@@ -6026,7 +6026,8 @@ function countUp() {
 let downloads = [];
 const DL_SHOWN = 3;
 let dlAll = false;  // Show all, until Junction closes
-const size = b => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`;
+// Counted as Windows, Steam and the Xbox app count (a GB is 1024 MB), so the figures match theirs.
+const size = b => b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : `${Math.round(b / 2 ** 20)} MB`;
 function renderDownloads() {
   const box = $('#downloads');
   if (!box) return;
@@ -6034,7 +6035,9 @@ function renderDownloads() {
   queueMicrotask(() => { if (box.isConnected && (box.hidden ? 0 : box.offsetHeight) !== before && box.parentElement.classList.contains('home')) sizeIntro(); });
   box.hidden = !downloads.length;
   // Drawn again every few seconds: a controller's selection on a download (or on Show all) stays on it.
-  const had = box.contains(document.activeElement) && (document.activeElement.dataset.open || 'more');
+  const on = document.activeElement;
+  const had = box.contains(on) && (on.dataset.open ? `[data-open="${CSS.escape(on.dataset.open)}"]`
+    : on.dataset.dlNew ? `[data-dl-new="${CSS.escape(on.dataset.dlNew)}"]` : '[data-dl-more]');
   // The first few, the ones downloading now before the ones waiting; Show all opens the rest.
   const list = downloads.map((d, i) => [d, i]).sort(([a, i], [b, j]) => a.paused - b.paused || i - j).map(([d]) => d);
   const extra = list.length - DL_SHOWN;
@@ -6042,7 +6045,7 @@ function renderDownloads() {
     list.slice(0, dlAll || extra <= 0 ? list.length : DL_SHOWN).map(d => {
       const pct = d.total ? d.done / d.total * 100 : 0;
       return `
-      <button class="dl" data-open="${esc(d.id)}" style="${lineVar(d.id.split(':')[0])}">
+      <button class="dl" ${findGame(d.id) ? `data-open="${esc(d.id)}"` : `data-dl-new="${esc(d.id)}"`} style="${lineVar(d.id.split(':')[0])}">
         <span class="dl-name">${esc(d.name)}</span>
         <span class="dl-meta">${!d.total ? 'Update waiting' : `${d.paused ? (d.update ? 'Update waiting' : 'Waiting') : `${pct.toFixed(0)}%`} · ${d.done ? `${size(d.done)} of ` : ''}${size(d.total)}`}</span>
         <span class="bar"><i style="width:${pct.toFixed(1)}%"></i></span>
@@ -6050,12 +6053,18 @@ function renderDownloads() {
     }).join('') +
     (extra > 0 ? `<button class="dl-more" data-dl-more aria-expanded="${dlAll}">${dlAll ? 'Show fewer' : `Show all ${list.length}`}${ICON.chevron}</button>` : '');
   box.onclick = e => {
+    // A game that's downloading for the first time, and that Junction can't know before it's installed (an Xbox game).
+    const fresh = e.target.closest('[data-dl-new]');
+    if (fresh) {
+      const d = downloads.find(x => x.id === fresh.dataset.dlNew);
+      return d && toast(`${d.name} shows up in your library as soon as it's installed.`);
+    }
     if (!e.target.closest('[data-dl-more]')) return;
     dlAll = !dlAll;
     renderDownloads();
     box.querySelector('[data-dl-more]')?.focus({ preventScroll: true });
   };
-  if (had) box.querySelector(had === 'more' ? '[data-dl-more]' : `[data-open="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+  if (had) box.querySelector(had)?.focus({ preventScroll: true });
 }
 async function pollDownloads() {
   if (!host.inApp) return;
