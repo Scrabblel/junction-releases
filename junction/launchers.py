@@ -285,10 +285,126 @@ def steam_downloads():
                     built = int(state.get("buildid") or 0)  # a first download has no build yet
                 except ValueError:
                     built = 0
+                exact = _steam_downloaded(lib, root, state.get("appid"))
+                if exact is not None:
+                    done = min(max(done, exact), total)
                 out.append({"id": f"steam:{state.get('appid')}", "name": _clean_name(state.get("name")),
                             "done": done, "total": total, "paused": not flags & 1024,
                             "update": bool(flags & 4 or built)})  # 4 = fully installed
     return out
+
+
+# Steam writes BytesDownloaded into the appmanifest only now and then (at the start, when paused, at the end), so
+# a running download would look stuck. What it does write every few seconds: for each depot of the game,
+# steamapps\downloading\state_<app>_<depot>.patch gets one 24-byte record per piece ("chunk") it has finished: the
+# piece's SHA-1 and 4 more bytes, after a 24-byte header ("MO42", 4 zero bytes, the depot manifest's id, ...). The
+# depot manifest (depotcache\<depot>_<manifest id>.manifest) lists every piece with its download size. Adding up the
+# finished ones gives what Steam itself counts. Neither file is documented: when they don't look like this,
+# Junction goes back to the appmanifest's figure.
+_PIECE_SIZES = {}   # manifest path: (modified, {piece SHA-1: download size})
+_PIECES_READ = {}   # state file: (manifest id, records counted, bytes counted), so a poll only adds the new records
+
+
+def _pb_varint(b, i):
+    value = shift = 0
+    while True:
+        c = b[i]
+        i += 1
+        value |= (c & 0x7F) << shift
+        shift += 7
+        if c < 0x80:
+            return value, i
+
+
+def _pb_fields(b):
+    """(field number, value) for each field of a protobuf message: an int, or bytes for the other wire types."""
+    i, n = 0, len(b)
+    while i < n:
+        key, i = _pb_varint(b, i)
+        number, wire = key >> 3, key & 7
+        if wire == 0:
+            value, i = _pb_varint(b, i)
+        elif wire == 1:
+            value, i = b[i:i + 8], i + 8
+        elif wire == 5:
+            value, i = b[i:i + 4], i + 4
+        elif wire == 2:
+            length, i = _pb_varint(b, i)
+            value, i = b[i:i + length], i + length
+        else:
+            raise ValueError("unknown protobuf wire type")
+        yield number, value
+
+
+def _depot_piece_sizes(path):
+    """{piece SHA-1: download size} from a depot manifest: magic 0x71F617D0, the payload's length, then the payload
+    (protobuf: files = 1, each with pieces = 6: sha = 1, size = 4, download size = 5)."""
+    import struct
+    modified = os.path.getmtime(path)
+    hit = _PIECE_SIZES.get(path)
+    if hit and hit[0] == modified:
+        return hit[1]
+    with open(path, "rb") as f:
+        b = f.read()
+    magic, length = struct.unpack_from("<II", b, 0)
+    if magic != 0x71F617D0:
+        raise ValueError("not a depot manifest")
+    sizes = {}
+    for number, mapping in _pb_fields(b[8:8 + length]):
+        if number == 1:
+            for n2, piece in _pb_fields(mapping):
+                if n2 == 6:
+                    p = dict(_pb_fields(piece))
+                    if isinstance(p.get(1), bytes):
+                        sizes[p[1]] = p.get(5) or p.get(4) or 0
+    _PIECE_SIZES[path] = (modified, sizes)
+    return sizes
+
+
+def _steam_downloaded(library, root, appid):
+    """The bytes Steam has downloaded of this game so far, counted as Steam counts them, or None when that can't be
+    read (no download under way, or files that don't look as expected)."""
+    import struct
+    if not appid:
+        return None
+    states = glob.glob(os.path.join(library, "steamapps", "downloading", f"state_{appid}_*.patch"))
+    if not states:
+        return None
+    caches = [os.path.join(root, "depotcache"), os.path.join(root, "steamapps", "depotcache"),
+              os.path.join(library, "steamapps", "depotcache")]
+    total = 0
+    try:
+        for state in states:
+            depot = os.path.basename(state)[:-len(".patch")].rsplit("_", 1)[1]
+            with open(state, "rb") as f:
+                b = f.read()
+            if len(b) < 24 or b[:4] != b"MO42" or len(b) % 24:
+                return None
+            records = (len(b) - 24) // 24
+            if not records:
+                continue
+            gid = struct.unpack_from("<Q", b, 8)[0]
+            manifest = next((p for p in (os.path.join(c, f"{depot}_{gid}.manifest") for c in caches)
+                             if os.path.isfile(p)), None)
+            if not manifest:
+                return None
+            sizes = _depot_piece_sizes(manifest)
+            seen = _PIECES_READ.get(state)
+            start, done = (seen[1], seen[2]) if seen and seen[0] == gid and seen[1] <= records else (0, 0)
+            unknown = 0
+            for i in range(start, records):
+                size = sizes.get(b[24 + i * 24:44 + i * 24])
+                if size is None:
+                    unknown += 1
+                else:
+                    done += size
+            if unknown > max(3, (records - start) // 100):  # not pieces of this manifest: the format changed
+                return None
+            _PIECES_READ[state] = (gid, records, done)
+            total += done
+    except (OSError, ValueError, IndexError, struct.error):
+        return None
+    return total
 
 
 def update_uri(game):
