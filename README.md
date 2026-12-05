@@ -87,7 +87,7 @@ The Epic, EA and Ubisoft sign-ins work the same unofficial way as Playnite and H
 - **Steam's "Who's playing?" screen:** if Steam is set to ask it every time it starts, a game from Junction waits until you pick an account, and Junction tells you which one. To skip it, turn on **Skip Steam's account picker** in Preferences: Junction then switches that question off in Steam, also for when you open Steam yourself.
 - **Games you add by hand** ask once, in a Windows box, before they first start. That's on purpose.
 - **No emulators, plugins or custom themes.**
-- **Junction is still young (version 0.9).** Expect the odd bug, and please report it.
+- **Junction is still young.** It has been tested on few PCs so far, so expect the odd bug, and please report it.
 
 ## Found a problem, or have an idea?
 
