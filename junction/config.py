@@ -23,7 +23,7 @@ import time
 import zlib
 
 APP_NAME = "Junction"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 HOME = os.environ.get("JUNCTION_HOME")
 SETTINGS_DIR = HOME or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), APP_NAME)
 SETTINGS_FILE = os.path.join(SETTINGS_DIR, "settings.json")
@@ -54,6 +54,8 @@ def settings_path():
 
 
 _settings_lock = threading.RLock()  # Windows can't replace a file while another thread is reading it
+# Held from reading the settings to saving them again, so two changes at once can't undo each other.
+settings_lock = _settings_lock
 
 
 def replace_file(tmp, path, tries=10):
