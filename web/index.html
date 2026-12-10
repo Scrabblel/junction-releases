@@ -833,6 +833,7 @@ button.avatar svg { width: 18px; height: 18px; }
 .key-removed-row { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink-dim); }
 .key-removed-row b { font-weight: 500; margin-right: auto; }
 .key-removed-row .btn { padding: 6px 12px; font-size: 13px; }
+.key-removed-row .btn.sure { color: var(--ground); background: var(--signal); border-color: var(--signal); }
 /* The menu under your profile picture */
 .ctx.profile { width: 300px; max-width: calc(100vw - 16px); padding: 8px; gap: 1px; border-radius: calc(12px * var(--round)); }
 .ctx.profile button { display: flex; align-items: center; gap: 12px; padding: 10px 10px; border-radius: calc(8px * var(--round)); color: var(--ink); font-size: 14px; }
@@ -2156,6 +2157,7 @@ const host = {
   async signIn(store) { return this.inApp ? window.pywebview.api.sign_in(store) : { error: 'Only the Junction app can sign in.' }; },
   async signOut(store) { return this.inApp ? window.pywebview.api.sign_out(store) : null; },
   async restoreAccount(steamId) { return this.inApp ? window.pywebview.api.restore_steam_account(steamId) : null; },
+  async forgetAccount(steamId) { return this.inApp ? window.pywebview.api.forget_steam_account(steamId) : null; },
   async setOption(name, value) {
     return this.inApp ? window.pywebview.api.set_option(name, value) : null;
   },
@@ -5304,7 +5306,7 @@ const KEY_SITES = {
 const KEY_WHO = { steam: 'Steam', prices: 'IsThereAnyDeal', art: 'SteamGridDB' };
 const keyLink = kind => `<a href="${KEY_SITES[kind][0]}" target="_blank" rel="noopener" data-url="${KEY_SITES[kind][0]}">${KEY_SITES[kind][1]}</a>`;
 const keyState = tail => tail ? `Key saved ${esc(tail)}` : 'No key yet';
-const removedRow = a => `<div class="key-removed-row" data-sid="${esc(a.steamId)}"><b>${esc(a.name)}</b><button class="btn" type="button" data-acct-restore>Add back</button></div>`;
+const removedRow = a => `<div class="key-removed-row" data-sid="${esc(a.steamId)}"><b>${esc(a.name)}</b><button class="btn" type="button" data-acct-restore>Add back</button><button class="btn" type="button" data-acct-forget>Remove for good</button></div>`;
 function keyForm(kind, label, tail, extra = '', who = '', after = '') {
   return `
     <form class="key-row" data-kind="${kind}" ${extra}>
@@ -5373,6 +5375,8 @@ function wireKeys(dlg) {
     if (acct) return removeAccount(acct);
     const back = e.target.closest('[data-acct-restore]');
     if (back) return restoreAccount(back);
+    const forget = e.target.closest('[data-acct-forget]');
+    if (forget) return forgetAccount(forget);
     const rm = e.target.closest('[data-key-remove]');
     if (!rm) return;
     // Removing asks once more, on the same button.
@@ -5450,6 +5454,19 @@ async function restoreAccount(btn) {
   const dlg = btn.closest('.dialog'), wizard = dlg.classList.contains('setup');
   if (wizard) return setupWizard.redraw?.();
   keysDialog('steam');
+}
+// Removing for good asks once more, on the same button. The account stays out of Junction and off this list.
+async function forgetAccount(btn) {
+  const row = btn.closest('.key-removed-row'), box = row.closest('.key-removed'), name = row.querySelector('b').textContent;
+  if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.classList.add('sure'); btn.textContent = 'Remove for good?'; return; }
+  btn.disabled = true;
+  const res = await host.forgetAccount(row.dataset.sid).catch(() => null);
+  if (!res?.ok) { btn.disabled = false; return toast(res?.error || 'Junction couldn’t remove the account. Try again.'); }
+  const next = row.nextElementSibling || row.previousElementSibling?.matches('.key-removed-row') && row.previousElementSibling;
+  row.remove();
+  if (!box.querySelector('.key-removed-row')) box.hidden = true;
+  (next?.querySelector('[data-acct-forget]') || box.closest('.dialog').querySelector('.key-row input, #keys-done, .btn.primary'))?.focus();
+  toast(`${name} is removed for good. If you sign in to it in Steam again, you can add it back here.`);
 }
 async function saveKey(form, key) {
   const kind = form.dataset.kind, msg = form.querySelector('.key-msg'), input = form.querySelector('input');

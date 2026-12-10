@@ -75,8 +75,11 @@ def overview():
         signed_in = steam_switch.signed_in_steamid()
     except OSError:
         on_pc, signed_in = {}, None
-    hidden = {str(h.get("steamId")): h.get("name") for h in s.get("hiddenSteamAccounts") or []}
-    accounts, seen = [], set(hidden)
+    every_removed = s.get("hiddenSteamAccounts") or []
+    # Removed for good: off the list, unless Steam is signed in to it again.
+    hidden = {str(h.get("steamId")): h.get("name") for h in every_removed
+              if not h.get("forgotten") or str(h.get("steamId")) == signed_in}
+    accounts, seen = [], {str(h.get("steamId")) for h in every_removed}
     for a in steam_owned.steam_accounts(s):
         sid = str(a["steamId"]).strip()
         seen.add(sid)
@@ -175,6 +178,21 @@ def restore_account(steamid):
     accounts = _accounts(s)
     if not any(str(a.get("steamId")).strip() == steamid for a in accounts):
         accounts.append({"name": entry.get("name") or steamid, "steamId": steamid, "apiKey": ""})
+    err = _save(s)
+    if err:
+        return err
+    return {"ok": True, "name": entry.get("name")}
+
+
+def forget_account(steamid):
+    """Take a removed Steam account off the "Removed from Junction" list too. It stays out of Junction; it's
+    listed there again only if Steam is signed in to it again, so it can still be added back then."""
+    steamid = str(steamid).strip()
+    s = config.load_settings()
+    entry = next((h for h in s.get("hiddenSteamAccounts") or [] if str(h.get("steamId")) == steamid), None)
+    if entry is None:
+        return {"error": "That account isn't removed."}
+    entry["forgotten"] = True
     err = _save(s)
     if err:
         return err

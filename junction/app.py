@@ -1032,6 +1032,9 @@ class Api:
     def restore_steam_account(self, steam_id):
         return self._after_key(keys.restore_account(steam_id), self._rescan_all)
 
+    def forget_steam_account(self, steam_id):
+        return keys.forget_account(steam_id)  # it was out of the library already: nothing to read again
+
     def set_prices_key(self, key):
         def refresh():
             if self._store_refreshing:
