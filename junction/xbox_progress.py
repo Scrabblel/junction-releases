@@ -152,9 +152,18 @@ def downloads(name_of, installed):
     if not under_way:
         return []
     files = _counter.files()
+    found = {id(inst): match(inst, files) for inst in under_way}
+    # An update downloads only what changed, so its file is smaller than the game Gaming Services gives the size of.
+    # When one install found no file and one download is left over that is smaller, that's the update.
+    taken = {id(f) for f in found.values() if f}
+    left = [f for f in files if id(f) not in taken and f.get("Status") in ("Downloading", "Caching")]
+    lost = [inst for inst in under_way if not found[id(inst)]]
+    if len(lost) == 1 and len(left) == 1 and isinstance(left[0].get("FileSize"), (int, float)) \
+            and 0 < left[0]["FileSize"] < lost[0]["total"]:
+        found[id(lost[0])] = left[0]
     out = []
     for inst in under_way:
-        f = match(inst, files)
+        f = found[id(inst)]
         identity = inst["package"].split("_", 1)[0]
         total = int(f["FileSize"]) if f else inst["total"]
         done = int(f.get("TotalBytesDownloaded") or 0) if f else inst["streamed"]

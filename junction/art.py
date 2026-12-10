@@ -19,6 +19,15 @@ _EDITION = re.compile(
     r"\b(game of the year|goty|definitive|complete|deluxe|ultimate|standard|gold|anniversary|remastered)( edition)?\b")
 
 
+# A remaster or remake is another game, though normalize() makes the names alike: "Oblivion - Game of the Year
+# Edition" must not become "Oblivion Remastered".
+_REMADE = re.compile(r"\b(remaster(ed)?|remake)\b")
+
+
+def remade(name):
+    return bool(_REMADE.search((name or "").lower()))
+
+
 def normalize(name):
     n = re.sub(r"[™®©]", "", name or "").lower().replace("&", " and ")
     n = re.sub(r"['’]", "", n)
@@ -40,19 +49,27 @@ def _search(term):
 
 def find_steam_appid(name):
     """Steam app id whose store name matches `name`, or None."""
-    target = normalize(name)
+    target, again = normalize(name), remade(name)
     if not target:
         return None
+    no_year = lambda n: normalize(re.sub(r"\((19|20)\d\d\)", " ", n or ""))  # noqa: E731
+    # Best first: the same name, both or neither a remaster; then a store name that only adds a year ("Oblivion GOTY
+    # (2009)", now that the remaster has the plain name); then the same name where Steam calls its only version a
+    # remaster ("The Witcher 3: Wild Hunt - Remastered").
+    rules = (lambda i: normalize(i["name"]) == target and remade(i["name"]) == again,
+             lambda i: no_year(i["name"]) == target and remade(i["name"]) == again,
+             lambda i: normalize(i["name"]) == target)
     # Steam's search finds nothing for long edition names, so retry with the plain title.
     for term in dict.fromkeys([name, target]):
         items = _search(term)
-        for item in items:
-            if normalize(item["name"]) == target:
-                return item["id"]
+        for rule in rules:
+            hit = next((i for i in items if rule(i)), None)
+            if hit:
+                return hit["id"]
         # "Ghost Recon Breakpoint" is listed as "Tom Clancy's Ghost Recon Breakpoint".
         if len(target.split()) >= 3:
             for item in items:
-                if normalize(item["name"]).endswith(" " + target):
+                if normalize(item["name"]).endswith(" " + target) and remade(item["name"]) == again:
                     return item["id"]
     return None
 

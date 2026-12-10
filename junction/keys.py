@@ -130,73 +130,77 @@ def set_steam_key(steamid, key):
         if not checked.get("ok"):
             return checked
         name = checked.get("name")
-    s = config.load_settings()
-    accounts = _accounts(s)
-    acc = next((a for a in accounts if str(a.get("steamId")).strip() == steamid), None)
-    if acc is None:
-        if not key:
-            return {"ok": True}
-        persona = (steam_switch.remembered_accounts().get(steamid) or {}).get("persona")
-        acc = {"name": name or persona or steamid, "steamId": steamid}
-        accounts.append(acc)
-    acc["apiKey"] = key
-    err = _save(s)
-    if err:
-        return err
-    return {"ok": True, "name": acc.get("name")}
+    with config.settings_lock:
+        s = config.load_settings()
+        accounts = _accounts(s)
+        acc = next((a for a in accounts if str(a.get("steamId")).strip() == steamid), None)
+        if acc is None:
+            if not key:
+                return {"ok": True}
+            persona = (steam_switch.remembered_accounts().get(steamid) or {}).get("persona")
+            acc = {"name": name or persona or steamid, "steamId": steamid}
+            accounts.append(acc)
+        acc["apiKey"] = key
+        err = _save(s)
+        if err:
+            return err
+        return {"ok": True, "name": acc.get("name")}
 
 
 def remove_account(steamid):
     """Take a Steam account out of Junction: its key is deleted and its games that aren't installed
     leave the library. Steam itself isn't changed, and the account can be added back."""
     steamid = str(steamid).strip()
-    s = config.load_settings()
-    accounts = _accounts(s)
-    acc = next((a for a in accounts if str(a.get("steamId")).strip() == steamid), None)
-    name = (acc or {}).get("name") or (steam_switch.remembered_accounts().get(steamid) or {}).get("persona") or steamid
-    s["steamAccounts"] = [a for a in accounts if a is not acc]
-    hidden = s.setdefault("hiddenSteamAccounts", [])
-    if not any(str(h.get("steamId")) == steamid for h in hidden):
-        hidden.append({"steamId": steamid, "name": name})
-    err = _save(s)
-    if err:
-        return err
-    return {"ok": True, "name": name}
+    with config.settings_lock:
+        s = config.load_settings()
+        accounts = _accounts(s)
+        acc = next((a for a in accounts if str(a.get("steamId")).strip() == steamid), None)
+        name = (acc or {}).get("name") or (steam_switch.remembered_accounts().get(steamid) or {}).get("persona") or steamid
+        s["steamAccounts"] = [a for a in accounts if a is not acc]
+        hidden = s.setdefault("hiddenSteamAccounts", [])
+        if not any(str(h.get("steamId")) == steamid for h in hidden):
+            hidden.append({"steamId": steamid, "name": name})
+        err = _save(s)
+        if err:
+            return err
+        return {"ok": True, "name": name}
 
 
 def restore_account(steamid):
     """Add a removed Steam account back (without a key; it borrows another account's until it has one)."""
     steamid = str(steamid).strip()
-    s = config.load_settings()
-    hidden = s.get("hiddenSteamAccounts") or []
-    entry = next((h for h in hidden if str(h.get("steamId")) == steamid), None)
-    if entry is None:
-        return {"error": "That account isn't removed."}
-    s["hiddenSteamAccounts"] = [h for h in hidden if h is not entry]
-    if not s["hiddenSteamAccounts"]:
-        s.pop("hiddenSteamAccounts")
-    accounts = _accounts(s)
-    if not any(str(a.get("steamId")).strip() == steamid for a in accounts):
-        accounts.append({"name": entry.get("name") or steamid, "steamId": steamid, "apiKey": ""})
-    err = _save(s)
-    if err:
-        return err
-    return {"ok": True, "name": entry.get("name")}
+    with config.settings_lock:
+        s = config.load_settings()
+        hidden = s.get("hiddenSteamAccounts") or []
+        entry = next((h for h in hidden if str(h.get("steamId")) == steamid), None)
+        if entry is None:
+            return {"error": "That account isn't removed."}
+        s["hiddenSteamAccounts"] = [h for h in hidden if h is not entry]
+        if not s["hiddenSteamAccounts"]:
+            s.pop("hiddenSteamAccounts")
+        accounts = _accounts(s)
+        if not any(str(a.get("steamId")).strip() == steamid for a in accounts):
+            accounts.append({"name": entry.get("name") or steamid, "steamId": steamid, "apiKey": ""})
+        err = _save(s)
+        if err:
+            return err
+        return {"ok": True, "name": entry.get("name")}
 
 
 def forget_account(steamid):
     """Take a removed Steam account off the "Removed from Junction" list too. It stays out of Junction; it's
     listed there again only if Steam is signed in to it again, so it can still be added back then."""
     steamid = str(steamid).strip()
-    s = config.load_settings()
-    entry = next((h for h in s.get("hiddenSteamAccounts") or [] if str(h.get("steamId")) == steamid), None)
-    if entry is None:
-        return {"error": "That account isn't removed."}
-    entry["forgotten"] = True
-    err = _save(s)
-    if err:
-        return err
-    return {"ok": True, "name": entry.get("name")}
+    with config.settings_lock:
+        s = config.load_settings()
+        entry = next((h for h in s.get("hiddenSteamAccounts") or [] if str(h.get("steamId")) == steamid), None)
+        if entry is None:
+            return {"error": "That account isn't removed."}
+        entry["forgotten"] = True
+        err = _save(s)
+        if err:
+            return err
+        return {"ok": True, "name": entry.get("name")}
 
 
 def _check_prices(key):
@@ -234,15 +238,16 @@ def _set_simple(field, key, check):
         checked = check(key)
         if not checked.get("ok"):
             return checked
-    s = config.load_settings()
-    if key:
-        s[field] = key
-    else:
-        s.pop(field, None)
-    err = _save(s)
-    if err:
-        return err
-    return {"ok": True}
+    with config.settings_lock:
+        s = config.load_settings()
+        if key:
+            s[field] = key
+        else:
+            s.pop(field, None)
+        err = _save(s)
+        if err:
+            return err
+        return {"ok": True}
 
 
 def set_prices_key(key):

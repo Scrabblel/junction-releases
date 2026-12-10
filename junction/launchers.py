@@ -179,16 +179,21 @@ STEAMID64_BASE = 76561197960265728
 
 
 def _my_steam_users():
-    """The userdata folder names (account ids) of the Steam accounts that count: the ones listed in Junction, or,
-    when none are listed yet, every account on this PC except the ones removed in Junction."""
+    """The userdata folder names (account ids) of the Steam accounts that count: the ones listed in Junction and the
+    ones Steam remembers on this PC, except the ones removed in Junction (when neither is known: every account here
+    except the removed ones)."""
     try:
-        from . import config
+        from . import config, steam_switch
         s = config.load_settings()
     except Exception:  # noqa: BLE001
         return None, set()
     accs = s.get("steamAccounts")
     if accs is None and s.get("steamId"):
         accs = [{"steamId": s["steamId"]}]
+    try:
+        accs = list(accs or []) + [{"steamId": sid} for sid in steam_switch.remembered_accounts()]
+    except (OSError, ValueError):
+        pass
     removed = {str(h.get("steamId")) for h in s.get("hiddenSteamAccounts") or []}
     to_id = lambda sid: str(int(sid) - STEAMID64_BASE)  # noqa: E731
     mine = {to_id(a["steamId"]) for a in accs or [] if str(a.get("steamId") or "").strip().isdigit()
@@ -409,9 +414,12 @@ def _steam_downloaded(library, root, appid):
 
 def update_uri(game):
     """Where a game's waiting update is started, or None when its launcher has no such place. Steam has no link that
-    starts one game's update, but its Downloads page lists waiting updates with an Update button."""
+    starts one game's update, but its Downloads page lists waiting updates with an Update button. Xbox games update
+    through the Microsoft Store, whose Downloads page shows the update and its progress."""
     if game.get("launcher") == "steam":
         return "steam://open/downloads"
+    if game.get("launcher") == "xbox":
+        return "ms-windows-store://downloadsandupdates"
     return None
 
 
@@ -637,16 +645,34 @@ def _package_string(package, value):
     return None
 
 
+def _xbox_roots():
+    """The folders the Xbox app installs games in. Each drive's hidden .GamingRoot file names its folder (chosen in
+    the Xbox app's settings): "RGBX", a count, then that many folder names in UTF-16, each ending in a zero."""
+    roots = []
+    for drive in string.ascii_uppercase:
+        names = []
+        try:
+            with open(f"{drive}:\\.GamingRoot", "rb") as f:
+                data = f.read(4096)
+            if data[:4] == b"RGBX" and len(data) >= 8:
+                count = int.from_bytes(data[4:8], "little")
+                names = data[8:].decode("utf-16-le", "ignore").split("\0")[:count]
+        except OSError:
+            pass
+        for name in [n.strip().strip("\\/") for n in names if n.strip()] or ["XboxGames"]:
+            root = os.path.join(f"{drive}:\\", name)
+            if root.lower() not in (r.lower() for r in roots) and os.path.isdir(root):
+                roots.append(root)
+    return roots
+
+
 def find_xbox():
     import xml.etree.ElementTree as ET
 
     packages = _reg_subkeys(HKCU, r"Software\Classes\Local Settings\Software\Microsoft\Windows"
                                   r"\CurrentVersion\AppModel\Repository\Packages")
     games = []
-    for drive in string.ascii_uppercase:
-        root = f"{drive}:\\XboxGames"
-        if not os.path.isdir(root):
-            continue
+    for root in _xbox_roots():
         try:
             folders = os.listdir(root)
         except OSError:

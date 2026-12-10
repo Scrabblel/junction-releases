@@ -400,12 +400,13 @@ class Api:
             if not _ask_windows(f"Start this program?\n\n{path}\n\nIt was added to Junction by hand. Junction asks once "
                                 "for each program, so it never starts one you didn't choose."):
                 return False
-            s = config.load_settings()
-            s["allowedPrograms"] = (s.get("allowedPrograms") or []) + [key]
-            try:
-                config.save_settings(s)
-            except OSError:  # it starts now; Windows asks again next time
-                traceback.print_exc()
+            with config.settings_lock:
+                s = config.load_settings()
+                s["allowedPrograms"] = (s.get("allowedPrograms") or []) + [key]
+                try:
+                    config.save_settings(s)
+                except OSError:  # it starts now; Windows asks again next time
+                    traceback.print_exc()
             return True
 
     def _run(self, game_id, steam_id, target):
@@ -556,7 +557,10 @@ class Api:
             folder = os.path.dirname(target)
         if not folder or not os.path.isdir(folder):
             return {"error": "That folder doesn't exist anymore."}
-        os.startfile(folder)
+        try:
+            os.startfile(folder)
+        except OSError as e:
+            return {"error": f"Windows couldn't open the folder ({e.strerror or e})."}
         return {"ok": True}
 
     def get_downloads(self):
@@ -600,8 +604,12 @@ class Api:
             self._xbox_asking.discard(store)  # ask again at a later look
             return
         if isinstance(name, str) and name.strip():
-            self._xbox_names[store] = name.strip()
-            config.write_cache("xbox_names.json", self._xbox_names)
+            # A new dict rather than a change to the one being saved: two lookups can finish at the same time.
+            names = self._xbox_names = {**self._xbox_names, store: name.strip()}
+            try:
+                config.write_cache("xbox_names.json", names)
+            except OSError:
+                pass
 
     # ---------- game page details ----------
 
@@ -749,13 +757,14 @@ class Api:
         code = str(code or "").upper()
         if not re.fullmatch("[A-Z]{2}", code):
             return {"error": "Pick a country from the list."}
-        s = config.load_settings()
-        before = config.country(s)
-        s["country"] = code
-        try:
-            config.save_settings(s)
-        except OSError as e:
-            return {"error": f"Junction couldn't save that ({e.strerror or e}). Try again."}
+        with config.settings_lock:
+            s = config.load_settings()
+            before = config.country(s)
+            s["country"] = code
+            try:
+                config.save_settings(s)
+            except OSError as e:
+                return {"error": f"Junction couldn't save that ({e.strerror or e}). Try again."}
         if code != before:
             with self._store_lock:
                 self._store = None
@@ -805,9 +814,10 @@ class Api:
             if name == "startWithWindows":
                 startup.set_enabled(value)
             elif name in ("setupDone", "closeToTray", "trayNotice", "dealAlerts", "skipSteamPicker", "startInTray"):
-                s = config.load_settings()
-                s[name] = value
-                config.save_settings(s)
+                with config.settings_lock:
+                    s = config.load_settings()
+                    s[name] = value
+                    config.save_settings(s)
             else:
                 return {"error": "Unknown setting."}
         except OSError as e:
@@ -827,10 +837,13 @@ class Api:
 
     def show_report(self):
         """Save the report as a file and show it in Explorer, to attach to a message."""
-        os.makedirs(logs.LOG_DIR, exist_ok=True)
-        with open(logs.REPORT_FILE, "w", encoding="utf-8") as f:
-            f.write(self._report())
-        subprocess.Popen(["explorer", "/select,", logs.REPORT_FILE])
+        try:
+            os.makedirs(logs.LOG_DIR, exist_ok=True)
+            with open(logs.REPORT_FILE, "w", encoding="utf-8") as f:
+                f.write(self._report())
+            subprocess.Popen(["explorer", "/select,", logs.REPORT_FILE])
+        except OSError as e:
+            return {"error": f"Junction couldn't save the report ({e.strerror or e}). Use Copy instead."}
         return {"ok": True}
 
     def log_error(self, message):
@@ -1062,15 +1075,16 @@ class Api:
     def whats_new(self):
         """Once, on the first start after an update: the notes of every version since the one that ran before.
         None otherwise (also on a brand-new install, which gets the welcome instead)."""
-        s = config.load_settings()
-        last = s.get("lastVersion")
-        if last == config.VERSION:
-            return None
-        s["lastVersion"] = config.VERSION
-        try:
-            config.save_settings(s)
-        except OSError:
-            return None
+        with config.settings_lock:
+            s = config.load_settings()
+            last = s.get("lastVersion")
+            if last == config.VERSION:
+                return None
+            s["lastVersion"] = config.VERSION
+            try:
+                config.save_settings(s)
+            except OSError:
+                return None
         # Versions before 0.9.9 didn't remember theirs; someone already set up has updated from one of them.
         if not last:
             if not s.get("setupDone"):

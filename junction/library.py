@@ -55,6 +55,9 @@ def web_uri(url, timeout=15):
 def _steam_appids(games, progress):
     """Find the Steam app id of games from other launchers, for art and genres. Lookups are cached."""
     known = config.read_cache("appids.json", {})
+    if known.get("_v") != 2:  # before 1.0.1 a remaster could match the original: look edition names up again
+        known = {n: a for n, a in known.items() if n != "_v" and not art._EDITION.search(n.lower())}
+        known["_v"] = 2
     missing = [g for g in games if g["artAppId"] is None and g["name"] not in known]
     if missing:
         _log(progress, f"Looking up {len(missing)} games on Steam")

@@ -130,7 +130,10 @@ class Updater:
             subprocess.Popen([path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/relaunch=1"], close_fds=True)
             log.info("Installing update %s", rel["version"])
             threading.Timer(1.5, quit_app).start()
-            return {"ok": True}  # still held: the installer is starting and Junction is about to close
+            # Still held: the installer is starting and Junction is about to close. If Junction is somehow still open
+            # a minute later, a new click may try again.
+            threading.Timer(60, self._installing.release).start()
+            return {"ok": True}
         except Exception as e:  # noqa: BLE001
             self._installing.release()
             log.exception("Update failed")

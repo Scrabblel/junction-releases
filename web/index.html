@@ -523,6 +523,7 @@ code.cmd {
 }
 .lrow:first-child { border-top: 0; }
 .lrow:hover, .lrow:focus-visible { background: var(--raised); outline: none; }
+.lrow:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 .lrow .stripe { align-self: stretch; background: var(--c); }
 .lrow .thumb { position: relative; width: 34px; aspect-ratio: 2 / 3; border-radius: calc(3px * var(--round)); overflow: hidden; background: var(--raised); }
 .lrow .thumb img { width: 100%; height: 100%; object-fit: cover; }
@@ -562,7 +563,7 @@ code.cmd {
 .details .wide-panel { grid-column: 1 / -1; }
 
 /* price history */
-.history { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 150px auto; gap: 6px 10px; max-width: 900px; }
+.history { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 150px auto; gap: 6px 10px; }  /* as wide as the stores table above it */
 .history .y { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; color: var(--ink-faint); text-align: right; font-variant-numeric: tabular-nums; padding-block: 2px; }
 .history svg { width: 100%; height: 150px; display: block; background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); }
 .history .area { fill: color-mix(in srgb, var(--good) 14%, transparent); }
@@ -730,6 +731,7 @@ kbd { font: 600 11px/1 var(--font-body); padding: 3px 5px; border: 1px solid var
 .bar-row { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 1fr) 64px; gap: 12px; align-items: center; padding: 5px 6px; background: none; border: 0; border-radius: calc(4px * var(--round)); text-align: left; color: var(--ink-dim); font-size: 13.5px; }
 button.bar-row:hover { background: var(--raised); color: var(--ink); }
 .bar-row .bl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-row .bl small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--ink-faint); }
 .bar-row .bt { height: 8px; border-radius: calc(4px * var(--round)); background: var(--raised); overflow: hidden; }
 .bar-row .bt i { display: block; height: 100%; border-radius: calc(4px * var(--round)); background: var(--c); }
 .bar-row .bv { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1032,6 +1034,7 @@ a.pill { text-decoration: none; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
 .seg button[aria-pressed="true"] b { color: inherit; opacity: .6; }
 .lhead-tools { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+.lhead-tools.note { display: block; }  /* a sentence: its words and the country button flow as text, not apart */
 .fbar {
   position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
   margin-inline: calc(-1 * (var(--gutter-l) + 16px)) calc(-1 * var(--gutter-r)); padding: 12px var(--gutter-r) 12px calc(var(--gutter-l) + 16px);
@@ -1054,6 +1057,8 @@ a.pill { text-decoration: none; }
 /* The Library can hold hundreds of games: the browser skips laying out and painting the ones off screen.
    Each one's size is guessed until it has been on screen once, then remembered ("auto"). */
 .lgrid > .tile { content-visibility: auto; contain-intrinsic-size: auto 124px auto 231px; }
+/* Skipping covers off screen also cuts each cover off at its edges: the one you're on can grow and show its ring. */
+.lgrid > .tile:is(:hover, :focus-visible, :focus-within) { content-visibility: visible; }
 .lrow { content-visibility: auto; contain-intrinsic-size: auto 600px auto 52px; }
 .letter { grid-column: 1 / -1; margin: 12px 0 -6px; font: 800 22px/1 var(--font-display); color: var(--ink); scroll-margin-top: 84px; }
 .list-view .letter { margin: 0; padding: 14px 14px 6px; font-size: 16px; border-top: 1px solid var(--rule); }
@@ -1083,6 +1088,7 @@ a.pill { text-decoration: none; }
 .games-home .focus h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .06em; }
 /* The Store and the wishlist do the same, with the tallest game on the page measured (holdStorePanel). */
 :is(.store-front, .wish-front) .focus { min-height: max(clamp(300px, 46vh, 460px), var(--focus-h, 0px)); }
+:is(.store-front, .wish-front) .focus { max-width: 700px; }  /* room for Compare, Buy at Microsoft Store and the wishlist star on one line */
 .store-front.intro .focus, .store-front.leaving .focus { min-height: max(var(--intro-h, calc(100vh - 320px)), var(--focus-h, 0px)); }
 :is(.store-front, .wish-front) .focus h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .06em; }
 .games-home .focus .meta { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
@@ -1420,6 +1426,8 @@ details.tech .tech-row .shop { font-size: 13px; color: var(--ink-dim); }
 .gp-bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 16px; padding: 10px var(--gutter-r) 10px calc(var(--gutter-l) + 16px); background: color-mix(in srgb, var(--ground) 80%, transparent); backdrop-filter: blur(14px); border-bottom: 1px solid var(--rule); transition: top .32s cubic-bezier(.3, .7, .2, 1); }
 .app[data-view="game"]:not(.top-hidden) .gp-bar { top: var(--top-h, 66px); }
 .gp-bar .gp-tabs { position: relative; top: auto; z-index: auto; padding: 0; background: none; backdrop-filter: none; border: 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* It scrolls sideways, and a scroll area cuts off whatever sticks out of it: room for the focus ring, taken back outside. */
+.gp-bar .gp-tabs { padding: 6px; margin: -6px; }
 .gp-mini { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; opacity: 0; translate: 0 6px; pointer-events: none; transition: opacity .2s, translate .2s; }
 .gp-mini b { font: 700 15px/1.2 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32vw; }
 .gp-mini .pill { padding: 8px 18px; font-size: 14px; }
@@ -1679,6 +1687,8 @@ html[data-style="mono"][data-theme] img.logo[data-tone="dark"] { filter: graysca
 .bighome .downloads { flex: 0 1 380px; min-width: 260px; margin-top: 14px; }
 @media (max-width: 1000px) { .big-lower { flex-wrap: wrap; } .bighome .downloads { flex-basis: 100%; margin-left: calc(var(--gutter-l) + 56px); } }
 html[data-layout="big"] .app:is([data-view="home"]) .topbar { background: none; border-color: transparent; }
+/* A TV has no use for scroll bars (the page follows the selection), and the bar's strip showed the art behind it. */
+html[data-layout="big"] .main { scrollbar-width: none; }
 html[data-style="glass"] .big-info { flex: 0 1 auto; margin-left: calc(var(--gutter-l) + 36px); padding: 22px 26px; background: rgb(16 21 30 / .5);
   border: 1px solid var(--rule); border-radius: var(--radius); backdrop-filter: blur(26px) saturate(1.3); }
 html[data-style="mono"] .bighome .backdrop img { filter: blur(40px) grayscale(1) brightness(.7); }
@@ -2382,7 +2392,7 @@ function buildTitles() {
     const p = cs[0];
     const pick = f => cs.map(f).find(v => v != null && !(Array.isArray(v) && !v.length));
     const t = {
-      id: cs.length === 1 ? p.id : `title:${key}`, name: p.name, launcher: p.launcher, copies: cs,
+      id: cs.length === 1 ? p.id : `title:${key}`, key, name: p.name, launcher: p.launcher, copies: cs,
       installed: cs.some(isInstalled),
       playtimeMinutes: titleMinutes(cs) || null,
       lastPlayed: Math.max(0, ...cs.map(c => c.lastPlayed || 0)) || null,
@@ -2405,7 +2415,10 @@ function titleMinutes(cs) {
   const rest = cs.filter(c => !everywhere(c)).reduce((sum, c) => sum + (c.playtimeMinutes || 0), 0);
   return Math.max(rest, ...cs.filter(everywhere).map(c => c.playtimeMinutes || 0));
 }
-const idsOf = t => [t.id, ...t.copies.map(c => c.id)];
+// Favourites, collections and hidden games match a game by any of its ids. A game's own id changes when a copy in
+// another launcher comes or goes, so what's saved is every id that stays put: each copy's id and the title's key.
+const idsOf = t => [t.id, `title:${t.key}`, ...t.copies.map(c => c.id)];
+const keepIds = t => [...new Set([`title:${t.key}`, ...t.copies.map(c => c.id)])];
 const launcherNames = t => [...new Set(t.copies.map(c => lib.launchers[c.launcher]))].join(' + ');
 const activeCopy = t => t.copies.find(c => c.id === state.copy[t.id]) || t.copies[0];
 
@@ -3498,7 +3511,6 @@ function gamePanelHtml(t, b) {
           ${facts.length ? `<p class="facts">${esc(facts.join(' · '))}</p>` : ''}
           ${t.tags.length ? `<div class="filters">${t.tags.map(tag => `<button class="line-chip genre" data-lib-genre="${esc(tag)}" title="Show your ${esc(tag)} games"><i></i>${esc(tag)}</button>`).join('')}</div>` : ''}
           <div class="filters">
-            <button class="pill" id="compare">${ICON.tag} Compare prices</button>
             ${prefs.collections.map(c => `<button class="line-chip coll" data-in-collection="${esc(c.name)}" aria-pressed="${inCollection(t, c)}"><i></i>${esc(c.name)}</button>`).join('')}
             <button class="line-chip coll add" id="new-collection">+ Collection</button>
           </div>
@@ -3522,6 +3534,7 @@ function gamePanelHtml(t, b) {
             </details>
           </section>
           <div class="filters manage">
+            <button class="pill" id="compare">${ICON.tag} Compare prices</button>
             <button class="pill" id="hide" aria-pressed="${isHidden(t)}">${ICON.eyeOff} ${isHidden(t) ? 'Show in library' : 'Hide from library'}</button>
             <button class="pill" id="cover">${ICON.image} Change cover</button>
             ${installedCopies.length ? `<button class="pill" id="folder">${ICON.folder} Open install folder</button>` : ''}
@@ -4888,7 +4901,7 @@ async function fillAchievements(t) {
 function toggleFav(t) {
   const on = !isFav(t);
   for (const id of idsOf(t)) toggle('favorites', id, false);
-  if (on) toggle('favorites', t.id, true);
+  if (on) for (const id of keepIds(t)) toggle('favorites', id, true);
   savePrefs();
   // The game page stays still; only the star moves.
   state.tabSwitch = !!shownGame();
@@ -4909,14 +4922,14 @@ function popStar(el) {
 function toggleHide(t) {
   const hide = !isHidden(t);
   for (const id of idsOf(t)) { toggle('hidden', id, false); toggle('shown', id, false); }
-  if (hide) toggle('hidden', t.id, true); else if (t.hiddenByDefault) toggle('shown', t.id, true);
+  for (const id of keepIds(t)) { if (hide) toggle('hidden', id, true); else if (t.hiddenByDefault) toggle('shown', id, true); }
   savePrefs(); render();
   toast(hide ? `${t.name} is hidden. Find it again under "Show hidden".` : `${t.name} is back in your library.`, t.launcher);
 }
 function toggleCollection(t, col) {
   const add = !inCollection(t, col);
   col.ids = col.ids.filter(id => !idsOf(t).includes(id));
-  if (add) col.ids.push(t.id);
+  if (add) col.ids.push(...keepIds(t));
   savePrefs(); render();
   toast(add ? `Added ${t.name} to ${col.name}.` : `Removed ${t.name} from ${col.name}.`);
 }
@@ -5767,9 +5780,9 @@ async function reportDialog() {
       : 'GitHub opens in your browser, but Junction couldn’t reach the clipboard. Use Show as a file and attach the report.';
   };
   $('#report-file').onclick = async () => {
-    await host.showReport();
-    msg.className = 'key-msg';
-    msg.textContent = 'The report is open in File Explorer, ready to attach to a message.';
+    const res = await host.showReport();
+    msg.className = `key-msg${res?.error ? ' bad' : ''}`;
+    msg.textContent = res?.error || 'The report is open in File Explorer, ready to attach to a message.';
   };
   $('#report-done').onclick = closeLayer;
   closeOnScrim();
@@ -5987,7 +6000,7 @@ function renderStats() {
     const max = Math.max(...rows.map(r => r.v), 1);
     return `<div class="bars">${rows.map(r => `
       <${r.id ? `button data-open="${esc(r.id)}"` : 'div'} class="bar-row" style="${r.c || ''}">
-        <span class="bl">${esc(r.label)}</span><span class="bt"><i style="width:${(r.v / max * 100).toFixed(1)}%"></i></span><span class="bv">${esc(fmt(r.v))}</span>
+        <span class="bl">${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span><span class="bt"><i style="width:${(r.v / max * 100).toFixed(1)}%"></i></span><span class="bv">${esc(fmt(r.v))}</span>
       </${r.id ? 'button' : 'div'}>`).join('')}</div>`;
   };
   const kpi = (v, label, suffix = '') => `<div class="kpi"><b data-to="${v}" data-suffix="${esc(suffix)}">0${esc(suffix)}</b><span>${esc(label)}</span></div>`;
@@ -6014,7 +6027,7 @@ function renderStats() {
               <button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bv">${esc(when(t.lastPlayed))}</span></button>`).join('')}</div>`
               : '<p class="note">Nothing yet this year.</p>'}</section>
           <section class="card"><h2>Free up space ${idle.length ? `<i>${esc(size(idleBytes))}</i>` : ''}</h2>
-            ${idle.length ? bars(idle.map(t => ({ label: `${t.name} · ${t.lastPlayed ? `last played ${whenLower(t.lastPlayed)}` : 'never played'}`, v: sizeOf(t), id: t.id, c: lineVar(t.launcher) })), size)
+            ${idle.length ? bars(idle.map(t => ({ label: t.name, sub: t.lastPlayed ? `Last played ${whenLower(t.lastPlayed)}` : 'Never played', v: sizeOf(t), id: t.id, c: lineVar(t.launcher) })), size)
               + '<p class="note">Installed games you haven\'t played in two months. Open one and choose ··· → Uninstall.</p>'
               : emptyState(null, 'Nothing to clean up', 'You played every installed game in the last two months.')}</section>
           <section class="card"><h2>Hours by genre</h2>${bars(Object.entries(perGenre).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([g, v]) => ({ label: g, v, c: '--c: var(--signal)' })), hours)}</section>
@@ -6086,9 +6099,8 @@ function renderDownloads() {
 async function pollDownloads() {
   if (!host.inApp) return;
   try { downloads = (await host.downloads()) || []; } catch { downloads = []; }
-  renderDownloads();
-  paintUpdates();
-  setTimeout(pollDownloads, downloads.length ? 2000 : 8000);
+  // A drawing error is reported, but never stops the looking: the next look draws again.
+  try { renderDownloads(); paintUpdates(); } finally { setTimeout(pollDownloads, downloads.length ? 2000 : 8000); }
 }
 
 // ---------- updates: a launcher's update for an installed game, waiting or under way ----------
@@ -6119,10 +6131,18 @@ const updateNoteHtml = d => !d ? ''
   : d.paused ? `<button class="note-chip upd" data-update="${esc(d.id)}">${ICON.download}Update available · ${d.total ? esc(size(d.total - d.done)) : 'Update and play'}</button>`
   : `<button class="note-chip upd" data-update="${esc(d.id)}">Updating · ${(d.total ? d.done / d.total * 100 : 0).toFixed(0)}% of ${esc(size(d.total))}</button>`;
 // Steam has no link that starts one game's update: Junction opens its Downloads page, on the account that owns the
-// game, where the waiting update is one click. The Epic Games Launcher updates a game before it starts it.
+// game, where the waiting update is one click. Xbox games update in the Microsoft Store's Downloads page. The Epic
+// Games Launcher updates a game before it starts it.
 async function updateGame(copyId) {
   const t = findGame(copyId), g = t?.copies.find(c => c.id === copyId);
   if (!g) return;
+  if (g.launcher === 'xbox') {
+    const res = await host.updateGame(g, null);
+    if (res && res.prototype) return toast('Preview only: the app opens the Microsoft Store’s Downloads page.', g.launcher);
+    if (res && res.error) return toast(res.error, g.launcher);
+    return toast(updateOf(t)?.paused === false ? `The Microsoft Store’s Downloads page is open: ${g.name} is updating there.`
+      : `The Microsoft Store’s Downloads page is open: update ${g.name} there.`, g.launcher);
+  }
   if (g.launcher !== 'steam') return play(g, null);
   const opts = playOptions(t).filter(o => o.copy.id === copyId);
   const steamId = (opts.find(o => o.steamId && o.steamId === lib.steamSignedIn) || opts[0])?.steamId || null;
@@ -6442,7 +6462,7 @@ function collectionDialog(t) {
     const name = $('#col-name').value.trim();
     if (!name) { $('#col-name').value = ''; $('#col-name').focus(); return toast('Give the collection a name.'); }
     if (prefs.collections.some(c => c.name.toLowerCase() === name.toLowerCase())) return toast(`You already have a collection called ${name}.`);
-    prefs.collections.push({ name, ids: t ? [t.id] : [] });
+    prefs.collections.push({ name, ids: t ? keepIds(t) : [] });
     savePrefs();
     $('#layer').innerHTML = '';
     render();
@@ -7013,7 +7033,8 @@ document.addEventListener('click', e => {
     case 'cover': return coverDialog(g);
     case 'folder': {
       const c = g.copies.find(isInstalled) || copy;
-      return host.openFolder(c).then(r => r && r.prototype && toast(`Preview only: the app opens ${c.installDir}`, c.launcher));
+      return host.openFolder(c).then(r => r?.prototype ? toast(`Preview only: the app opens ${c.installDir}`, c.launcher)
+        : r?.error && toast(r.error, c.launcher));
     }
     case 'remove':
       prefs.manual = prefs.manual.filter(m => !idsOf(g).includes(m.id)); savePrefs(); buildTitles();

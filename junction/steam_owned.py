@@ -69,12 +69,24 @@ def remembered_games(steamid, look_up=True):
 
 
 def steam_accounts(settings=None):
-    """The Steam accounts listed in local_settings.json, in the user's order."""
+    """The Steam accounts that count: the ones listed in the settings, in the user's order, then every other account
+    Steam remembers on this PC that wasn't removed in Junction (without a key: it borrows one, or reads this PC)."""
     settings = settings if settings is not None else config.load_settings()
     accounts = settings.get("steamAccounts")
     if accounts is None and settings.get("steamId"):  # first, single-account format
         accounts = [{"name": "Steam", "steamId": settings["steamId"], "apiKey": settings.get("steamApiKey", "")}]
-    return [a for a in accounts or [] if str(a.get("steamId") or "").strip()]
+    accounts = [a for a in accounts or [] if str(a.get("steamId") or "").strip()]
+    seen = {str(a["steamId"]).strip() for a in accounts}
+    seen |= {str(h.get("steamId")) for h in settings.get("hiddenSteamAccounts") or []}
+    from . import steam_switch
+    try:
+        on_pc = steam_switch.remembered_accounts()
+    except (OSError, ValueError):
+        on_pc = {}
+    for sid, u in on_pc.items():
+        if str(sid).isdigit() and sid not in seen:
+            accounts.append({"name": u.get("persona") or u.get("account") or sid, "steamId": sid, "apiKey": ""})
+    return accounts
 
 
 def add_accounts(games, settings=None):
