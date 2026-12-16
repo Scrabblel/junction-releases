@@ -6,7 +6,8 @@ from the game's folder and adds up how long it runs: after you press Play, and a
 open or in the tray, when you start an installed game some other way (from its launcher or a shortcut).
 
 The totals are kept in %APPDATA%\\Junction\\playtime.json, next to the settings, so clearing the
-cache doesn't lose them.
+cache doesn't lose them. Each game also keeps its minutes per day ("days"), for the year recap. Steam and GOG games
+started from Junction get their days recorded too ("seen"), without touching their totals, which their launchers keep.
 """
 import ctypes
 import json
@@ -64,11 +65,18 @@ def _save(data):
     config.replace_file(FILE + ".tmp", FILE)
 
 
+def _day(ts=None):
+    return time.strftime("%Y-%m-%d", time.localtime(ts))
+
+
 def _add(game_id, minutes=0.0, session=False):
     with _lock:
         data = load()
         e = data.setdefault(game_id, {"minutes": 0.0, "sessions": 0})
         e["minutes"] = round(e.get("minutes", 0) + minutes, 2)
+        if minutes:  # saved every minute while a game runs, so the day is right to the minute
+            days = e.setdefault("days", {})
+            days[_day()] = round(days.get(_day(), 0) + minutes, 2)
         e["lastPlayed"] = int(time.time())
         if session:
             e["sessions"] = e.get("sessions", 0) + 1
@@ -86,6 +94,44 @@ def _safe_add(*a, **k):
         return False
 
 
+def add_seen(game_id, start, end):
+    """A Steam or GOG game started from Junction ran from start to end (seconds): its minutes per day, for the
+    year recap. Its total isn't changed; its launcher counts that."""
+    if end - start < 60:
+        return
+    with _lock:
+        data = load()
+        seen = data.setdefault(game_id, {}).setdefault("seen", {})
+        t = start
+        while t < end:  # a session past midnight counts on both days
+            lt = time.localtime(t)
+            midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + 1, 0, 0, 0, 0, 0, -1))
+            part = min(end, midnight) - t
+            seen[_day(t)] = round(seen.get(_day(t), 0) + part / 60, 2)
+            t += part
+        _save(data)
+
+
+def year_minutes(year):
+    """{game id: minutes played in that year} from what Junction recorded. Time Junction counted before it kept days
+    (versions before 1.1) has no date; it's put in the year the game was last played when that's this year or
+    earlier than 2027 (Junction first counted in October 2026, so it can only be from 2026)."""
+    out = {}
+    for game_id, e in load().items():
+        if not isinstance(e, dict):
+            continue
+        days = e.get("days") or {}
+        n = sum(m for d, m in days.items() if d.startswith(f"{year}-"))
+        n += sum(m for d, m in (e.get("seen") or {}).items() if d.startswith(f"{year}-"))
+        undated = (e.get("minutes") or 0) - sum(days.values())
+        last = time.localtime(e["lastPlayed"]).tm_year if e.get("lastPlayed") else None
+        if undated >= 1 and last == year and year <= 2026:
+            n += undated
+        if n >= 1:
+            out[game_id] = round(n, 1)
+    return out
+
+
 def set_earlier(game_id, minutes):
     """The play time from before Junction counted a game, as the person typed it in (minutes; 0 or None removes it).
     It's kept apart from Junction's own count ("minutes"), so changing it never touches what Junction timed."""
@@ -97,7 +143,7 @@ def set_earlier(game_id, minutes):
             data.setdefault(game_id, {"minutes": 0.0, "sessions": 0})["earlier"] = round(minutes, 2)
         elif e is not None:
             e.pop("earlier", None)
-            if not e.get("minutes") and not e.get("sessions") and not e.get("lastPlayed"):
+            if not e.get("minutes") and not e.get("sessions") and not e.get("lastPlayed") and not e.get("seen"):
                 data.pop(game_id)
         _save(data)
 
@@ -113,7 +159,7 @@ def apply(lib):
     games = []
     for g in lib.get("games") or []:
         e = data.get(g["id"])
-        if e:
+        if e and ("minutes" in e or "earlier" in e):  # not when Junction only noted the days (a Steam or GOG game)
             mine, theirs, earlier = e.get("minutes", 0), g.get("playtimeMinutes") or 0, e.get("earlier") or 0
             # A launcher's own total (Ubisoft's stats) already holds the time Junction saw, so take the larger.
             total = (max(mine, theirs) if g.get("playtimeFrom") == "launcher" else mine + theirs) + earlier
@@ -122,7 +168,7 @@ def apply(lib):
         games.append(g)
     own = {k: {"minutes": round(e.get("minutes", 0) + (e.get("earlier") or 0)) or None, "lastPlayed": e.get("lastPlayed"),
                "counted": round(e.get("minutes", 0)), "earlier": round(e.get("earlier") or 0)}
-           for k, e in data.items() if k.startswith("manual:")}
+           for k, e in data.items() if k.startswith("manual:") and isinstance(e, dict)}
     return dict(lib, games=games, ownTimes=own)
 
 

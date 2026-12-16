@@ -93,9 +93,10 @@ class Games:
     """The games Junction started: "starting" until a program of theirs runs, then "playing" until it's gone.
     on_change() runs on every change, and on_closed(game id) once a game that was playing has closed."""
 
-    def __init__(self, on_change=lambda: None, on_closed=lambda game_id: None):
+    def __init__(self, on_change=lambda: None, on_closed=lambda game_id: None, on_session=lambda game_id, start, end: None):
         self.on_change = on_change
         self.on_closed = on_closed
+        self.on_session = on_session  # (game id, start, end) once a game that ran has closed
         self._lock = threading.Lock()
         self._games = {}  # game id -> {"state", "since", "folder", "exe"}
 
@@ -149,6 +150,11 @@ class Games:
         finally:
             self._end(game_id, entry)
             if played:
+                try:
+                    # It's seen gone after GONE_AFTER checks: it ended about that long ago.
+                    self.on_session(game_id, entry["since"], time.time() - CHECK_EVERY * (GONE_AFTER - 1))
+                except Exception:  # noqa: BLE001
+                    traceback.print_exc()
                 self.on_closed(game_id)
 
     def _end(self, game_id, entry):

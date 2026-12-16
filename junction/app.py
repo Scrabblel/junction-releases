@@ -129,7 +129,7 @@ class Api:
         self._page_up = False
         self._tracker = playtime.Tracker(self._played, self._closed)
         self._running = running.Games(lambda: self._js(f"window.junctionRunning && junctionRunning({json.dumps(self._running.view())})"),
-                                      self._closed)
+                                      self._closed, self._session)
         self._after_play = {}  # game id -> the latest close's reread (a newer close of the same game replaces it)
         self._after_play_lock = threading.Lock()
         self._epic_latest = {}  # Epic app name -> its newest version (signed in to Epic), for its updates
@@ -270,6 +270,16 @@ class Api:
         self._push("library")
 
     # ---------- after a game closes: its hours and achievements read again ----------
+
+    def _session(self, game_id, start, end):
+        """A game started from Junction closed. Games Junction times itself have their days already; for Steam and GOG
+        ones, note the days played (their launchers keep the totals)."""
+        g = self._game(game_id)
+        if g and not playtime.counts(g):
+            try:
+                playtime.add_seen(game_id, start, end)
+            except OSError:
+                traceback.print_exc()
 
     def _closed(self, game_id):
         """A game closed (started from Junction or not). Its launcher's hours and achievements are read again, so the
