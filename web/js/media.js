@@ -104,14 +104,14 @@ async function tintFrom(src, key) {
 const mediaOf = t => t.copies.map(c => c.media).find(m => m && (m.clip || m.screenshots.length)) || null;
 function mediaHtml(t) {
   const m = mediaOf(t);
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = lessMotion() || !prefs.trailers;  // the clip waits for you to press play
   const link = t.steamAppId ? `<a class="link-btn" href="https://store.steampowered.com/app/${esc(t.steamAppId)}" target="_blank" rel="noopener">Trailers on Steam ↗</a>` : '';
   if (!m) return emptyState(ICON.image, 'No screenshots here yet',
     host.inApp ? (t.steamAppId && !mediaAsked.has(t.id) ? 'Loading them from Steam…' : 'Steam has none for this game.') : 'Screenshots are saved for installed games. The app loads the rest.',
     t.steamAppId ? `<a class="pill" href="https://store.steampowered.com/app/${esc(t.steamAppId)}" target="_blank" rel="noopener">Screenshots on Steam ↗</a>` : '');
   return `
     <div class="media">
-      ${m.clip ? `<video class="m clip" src="${esc(m.clip)}" ${still ? 'controls' : 'autoplay loop'} muted playsinline aria-label="${esc(m.trailerName || 'Trailer')} clip"></video>` : ''}
+      ${m.clip ? `<video class="m clip" src="${esc(m.clip)}" ${still ? 'controls' : `data-auto ${trailersMayPlay() ? 'autoplay ' : ''}loop`} muted playsinline aria-label="${esc(m.trailerName || 'Trailer')} clip"></video>` : ''}
       ${m.screenshots.map((s, i) => `<button class="m shot" data-shot="${i}" aria-label="Screenshot ${i + 1}"><img src="${esc(s)}" alt="" loading="lazy"></button>`).join('')}
     </div>
     ${link ? `<div>${link}</div>` : ''}`;

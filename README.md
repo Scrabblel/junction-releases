@@ -20,7 +20,7 @@ Junction is free and open source, under the GPL-3.0. The code is in this reposit
 - **Several Steam accounts?** Junction knows which account owns each game and switches Steam over for you when you press Play.
 - **Play time and achievements together:** play time from every launcher, and achievements from Steam, GOG, Epic, EA and Ubisoft.
 - **A store that compares prices** across the official stores for your country, in your currency. It shows a year of price history, the lowest price ever, the free games the launchers are giving away, and a wishlist that tells you when a game goes on sale.
-- **Stats** about what you play: your hours this week and this month, genres by month, and a **year recap** of the hours you played and what you unlocked, which you can save as a picture. **Favourites** and your own **collections**, plus **smart collections** that fill themselves (turn them on in Preferences).
+- **Stats** about what you play: your hours this week and this month, genres by month, and a **year recap**: your hours and most played, your genre, the games new to you, your longest streak, where you played, what you unlocked and your rarest achievement, ending on a card you can save as a picture. In December and January, Junction offers it once when it starts. **Favourites** and your own **collections**, plus **smart collections** that fill themselves (turn them on in Preferences).
 - **Three layouts:** Console (big covers, made for a controller), Classic (your games in a list on the left) and Big screen (full screen, for your TV). Plus a few styles, in light or dark.
 - **Full controller support**, as well as mouse and keyboard.
 
@@ -50,7 +50,7 @@ That's it: your games are ready to play. You can change all of this later under 
 - **Open a game** for its page: Play or Install, play time, achievements, news, screenshots and details. When you own a game on more than one launcher, you choose which copy to start.
 - **Your profile picture (top right)** holds everything else:
   - **Accounts and keys:** your Steam accounts and keys, and *Play time from launchers*. Sign in to Epic, EA or Ubisoft there to see the play time (and the achievements) those launchers keep.
-  - **Preferences:** the look (layout, style and theme), trailers, smart collections, the country for prices, whether the **Xbox button** brings Junction up, starting with Windows, and **Skip Steam's account picker**.
+  - **Preferences:** **Look** (layout, style and theme), **Trailers** (whether they play by themselves, and only while Junction is the window you're using, handy on a second monitor) and **App** (the tray, the **Xbox button**, starting with Windows) each have a page of their own; smart collections, the country for prices and **Skip Steam's account picker** sit on Preferences itself.
   - **Rescan launchers**, after you install a new launcher or game.
   - **Help:** check for updates, **Report a problem** and **Suggest something**.
 - **Pick several games** in the Library with Ctrl or Shift and click, to put them in a collection, favourite them or hide them at once.
@@ -154,7 +154,7 @@ Junction is a [pywebview](https://pywebview.flowrl.com/) window. The whole inter
 | `junction/live_store.py`, `stores.py` | Store prices, price history, free games and wishlists |
 | `junction/running.py`, `playtime.py` | Which game is running, and play time for games no launcher counts |
 | `junction/pad.py`, `titlebar.py`, `tray.py`, `startup.py`, `updates.py` | Controller input, the window's title bar, the tray icon, starting with Windows, updates |
-| `junction/recap.py`, `shortcuts.py` | The year recap (what you unlocked, and saving its card as a picture); desktop shortcuts and the taskbar's jump list |
+| `junction/recap.py`, `shortcuts.py` | The year recap (hours from Steam Replay, Steam's logs and Junction; new games and streaks; what you unlocked; saving its card as a picture); desktop shortcuts and the taskbar's jump list |
 | `web/index.html` | The interface's page, which loads the files below in order |
 | `web/css/` | Styles: `base` and `console` for every layout, `features` (transitions, the launch screen, the recap), then `narrow` (small windows), `classic`, `big` (Big screen) and `looks` (Preferences › Style) |
 | `web/js/` | The page's code, one file per part: `host` (the bridge to Python), `home`, `library`, `game`, `store`, `settings`, `events` and so on; `start` runs last |

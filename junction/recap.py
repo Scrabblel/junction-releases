@@ -81,7 +81,8 @@ STEAMID64_BASE = 76561197960265728
 
 
 def replay(key, steamid, year):
-    """Steam Replay for one account and year: {app id: [12 months of minutes]}, or None when Steam has nothing to
+    """Steam Replay for one account and year: {"apps": {app id: [12 months of minutes]}, "new": [app ids first played
+    that year], "streak": {"days", "start": "YYYY-MM-DD", "apps": [...]} or None}, or None when Steam has nothing to
     give (a private Replay, no play that year, a wrong key). Past years don't change, so they're kept in the cache."""
     path = os.path.join(config.CACHE_DIR, f"replay-{steamid}-{year}.json")
     final = year < time.localtime().tm_year
@@ -89,8 +90,8 @@ def replay(key, steamid, year):
         try:
             with open(path, encoding="utf-8") as f:
                 kept = json.load(f)
-            return {int(a): m for a, m in kept.items()} if kept else None
-        except (OSError, ValueError):
+            return _replay_answer(kept) if kept else None
+        except (OSError, ValueError, KeyError, TypeError):
             pass
     from .art import get_json
     url = "https://api.steampowered.com/ISaleFeatureService/GetUserYearInReview/v1/?" + urllib.parse.urlencode(
@@ -99,8 +100,8 @@ def replay(key, steamid, year):
         stats = (get_json(url, timeout=20).get("response") or {}).get("stats") or {}
     except config.NET_ERRORS:
         return None
-    out = {}
-    for m in (stats.get("playtime_stats") or {}).get("months") or []:
+    out, pt = {}, stats.get("playtime_stats") or {}
+    for m in pt.get("months") or []:
         first = datetime.datetime.fromtimestamp(m.get("rtime_month") or 0, datetime.timezone.utc)  # midnight UTC
         if first.year != year:
             continue
@@ -109,14 +110,31 @@ def replay(key, steamid, year):
             secs = (app.get("stats") or {}).get("total_playtime_seconds") or 0
             if secs > 0:
                 out.setdefault(int(app["appid"]), [0.0] * 12)[month] += secs / 60
+    if not out:
+        return None
+    streak = pt.get("playtime_streak") or {}
+    summary = pt.get("game_summary") or []
+    kept = {"apps": out, "new": [int(g["appid"]) for g in summary if g.get("new_this_year")],
+            "old": [int(g["appid"]) for g in summary if g.get("appid") and not g.get("new_this_year")],
+            "streak": {"days": streak["longest_consecutive_days"],
+                       "start": datetime.datetime.fromtimestamp(streak.get("rtime_start") or 0, datetime.timezone.utc).strftime("%Y-%m-%d"),
+                       "apps": [int(a["appid"]) for a in streak.get("streak_games") or [] if a.get("appid")]}
+            if streak.get("longest_consecutive_days") and streak.get("rtime_start") else None}
     if final:
         try:
             os.makedirs(config.CACHE_DIR, exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
-                json.dump(out, f)
+                json.dump(kept, f)
         except OSError:
             pass
-    return out or None
+    return _replay_answer(kept)
+
+
+def _replay_answer(kept):
+    """Replay as kept in the cache (JSON: text keys), back in replay()'s form. The first format had only the apps."""
+    apps = kept["apps"] if "apps" in kept else kept
+    return {"apps": {int(a): m for a, m in apps.items()}, "new": kept.get("new") or [], "old": kept.get("old") or [],
+            "streak": kept.get("streak")}
 
 
 _STAMP = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.*)$")
@@ -217,8 +235,9 @@ def _account_ids(accounts):
 
 
 def hours(games, year, settings=None):
-    """Hours played in a year: {"minutes", "months": [12], "games": {game id: minutes}, "steam": "replay" | "log" |
-    "both" | None, "since": first day Junction recorded or None}. All in minutes."""
+    """Hours played in a year: {"minutes", "months": [12], "games": {game id: minutes}, "byMonth": {game id: [12]},
+    "steam": "replay" | "log" | "both" | None, "since": first day Junction recorded or None, "fresh": [game ids new
+    this year], "streak": _streak()}. All in minutes."""
     from .steam_owned import steam_accounts
     settings = settings if settings is not None else config.load_settings()
     steam_ids = _steam_ids(games)
@@ -235,13 +254,18 @@ def hours(games, year, settings=None):
     asked = [(a, a.get("apiKey") or (keys[0] if keys else "")) for a in accounts]
     with ThreadPoolExecutor(4) as pool:
         answers = list(pool.map(lambda ak: replay(ak[1], ak[0]["steamId"], year) if ak[1] else None, asked))
-    used, rest = set(), set()
+    used, rest, fresh, old, covered, streaks = set(), set(), set(), set(), set(), []
     for (a, _), got in zip(asked, answers):
         if got:
             used.add("replay")
-            for app, months in got.items():
+            for app, months in got["apps"].items():
                 if app in steam_ids:
                     add(steam_ids[app], months)
+                    covered.add(steam_ids[app])
+            fresh |= {steam_ids[app] for app in got["new"] if app in steam_ids}
+            old |= {steam_ids[app] for app in got["old"] if app in steam_ids}
+            if got["streak"]:
+                streaks.append(got["streak"])
         elif str(a["steamId"]).isdigit():
             rest.add(int(a["steamId"]) - STEAMID64_BASE)
     if rest:  # no Replay for these accounts: what Steam's logs on this PC saw them play
@@ -266,8 +290,73 @@ def hours(games, year, settings=None):
 
     per_game = {k: [round(m, 1) for m in v] for k, v in per_game.items() if sum(v) >= 1}
     months = [round(sum(v[i] for v in per_game.values()), 1) for i in range(12)]
+
+    # New this year: Replay says so for Steam. For the rest, a game whose hours are (nearly) all from this year, if
+    # what Junction timed of it started after Junction began timing (before that, Junction can't know).
+    first_day = {gid: min(d) for gid, e in playtime.load().items() if isinstance(e, dict)
+                 for d in [[*(e.get("days") or {}), *(e.get("seen") or {})]] if d}
+    late = (datetime.date.fromisoformat(since) + datetime.timedelta(days=7)).isoformat() if since else None
+    # New on one Steam account but played on another before isn't new; nor is a game with far more hours in all.
+    fresh -= old
+    for g in games:
+        gid, total = g["id"], g.get("playtimeMinutes") or 0
+        year_min = sum(per_game.get(gid) or [0])
+        if gid in fresh and total > 1.5 * year_min + 60:
+            fresh.discard(gid)
+        if gid in covered or not year_min or total < 30 or year_min < 0.9 * total:
+            continue
+        if not playtime.counts(g) or (late and first_day.get(gid, "") >= late):
+            fresh.add(gid)
+
     return {"minutes": round(sum(months)), "months": months, "games": {k: round(sum(v)) for k, v in per_game.items()},
-            "byMonth": per_game, "steam": "both" if len(used) == 2 else next(iter(used), None), "since": since}
+            "byMonth": per_game, "steam": "both" if len(used) == 2 else next(iter(used), None), "since": since,
+            "fresh": sorted(fresh & set(per_game)), "streak": _streak(year, streaks, accounts, steam_ids)}
+
+
+def _streak(year, replay_streaks, accounts, steam_ids):
+    """The most days in a row with a game played: {"days", "start", "games": [ids, most played first]} or None. From
+    the days Steam's logs on this PC, Junction's own records and Steam Replay's longest streaks know of."""
+    start, end = year_bounds(year)
+    days = {}  # "YYYY-MM-DD" -> {game id: minutes}
+
+    def note(day, gid, m):
+        if day[:4] == str(year):
+            days.setdefault(day, {})
+            days[day][gid] = days[day].get(gid, 0) + m
+
+    try:
+        log = steam_log(_account_ids(accounts), start, min(end, time.time() + 60)) or {}
+    except OSError:
+        log = {}
+    for app, per_day in log.items():
+        for d, m in per_day.items():
+            if app in steam_ids and m >= 1:
+                note(d, steam_ids[app], m)
+    for gid, per_day in playtime.day_minutes(f"{year}-01-01", f"{year}-12-31").items():
+        for d, m in per_day.items():
+            if m >= 1:
+                note(d, gid, m)
+    for st in replay_streaks:
+        first = datetime.date.fromisoformat(st["start"])
+        apps = [steam_ids[a] for a in st["apps"] if a in steam_ids]
+        for i in range(st["days"]):
+            d = (first + datetime.timedelta(days=i)).isoformat()
+            for gid in apps or [None]:
+                note(d, gid, 0.001)  # played on the streak; how long, Replay doesn't say
+    best, run = None, None
+    for d in sorted(days):
+        day = datetime.date.fromisoformat(d)
+        run = (run[0], run[1] + 1) if run and run[0] + datetime.timedelta(days=run[1]) == day else (day, 1)
+        if not best or run[1] > best[1]:
+            best = run
+    if not best or best[1] < 2:
+        return None
+    games = {}
+    for i in range(best[1]):
+        for gid, m in days[(best[0] + datetime.timedelta(days=i)).isoformat()].items():
+            if gid:
+                games[gid] = games.get(gid, 0) + m
+    return {"days": best[1], "start": best[0].isoformat(), "games": sorted(games, key=lambda g: -games[g])[:6]}
 
 
 def recent(games, days=62, settings=None):

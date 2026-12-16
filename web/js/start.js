@@ -191,13 +191,16 @@ $('#win-ctl').addEventListener('click', e => {
     } catch { /* a locale the page doesn't know: keep the default */ }
     // Junction used to show Dutch prices to everyone: once, it says which country the prices are for now.
     if (info?.setupDone && !info.countryChosen) { countryNote = info.country; host.setCountry(info.country); }
-    if (!info || info.setupDone) return;
-    if (info.prices || info.accounts.some(a => a.key)) return host.setOption('setupDone', true);
+    if (!info || info.setupDone) return true;
+    if (info.prices || info.accounts.some(a => a.key)) { host.setOption('setupDone', true); return true; }
     setTimeout(setupWizard, 1200);  // after the opening animation
+    return false;
   })
     // Just updated: what's new, once the opening animation is over. (After the above: both save settings.)
-    .then(() => host.whatsNew())
-    .then(info => info && setTimeout(() => whatsNewDialog(info), 1500))
+    .then(set => host.whatsNew().then(info => {
+      if (info) setTimeout(() => whatsNewDialog(info), 1500);
+      if (set) setTimeout(recapInvite, info ? 2500 : 1800);  // not right after the first setup: next time
+    }))
     .catch(() => {});
   // Prices load even when Junction starts in the tray, so wishlist deals are checked.
   if (host.inApp) setTimeout(loadStoreQuiet, 20000);

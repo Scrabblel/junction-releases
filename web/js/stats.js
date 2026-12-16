@@ -47,7 +47,7 @@ function recentCard() {
     <p class="note">${playStats.steam === 'log' ? 'Steam from its logs on this PC; the rest' : 'What'} Junction timed while it was open or in the tray.</p>
   </section>`;
 }
-// What you played each month this year, by genre (a game's first genre): the five you played most, then the rest.
+// What you played each month this year, by genre (genreOf): the five you played most, then the rest.
 function genreMonthsCard() {
   const by = playStats?.year?.byMonth;
   if (!by) return '';
@@ -55,7 +55,7 @@ function genreMonthsCard() {
   for (const [id, list] of Object.entries(by)) {
     const t = findGame(id);
     if (!t || isHidden(t)) continue;
-    const g = t.tags[0] || 'Other';
+    const g = genreOf(t) || 'Other';
     list.forEach((m, i) => { if (m) { months[i][g] = (months[i][g] || 0) + m; total[g] = (total[g] || 0) + m; } });
   }
   const top = Object.entries(total).filter(([g]) => g !== 'Other').sort((a, b) => b[1] - a[1]).slice(0, 5).map(([g]) => g);

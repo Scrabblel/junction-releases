@@ -30,6 +30,8 @@ async function profileMenu(page = 'main') {
     : [{ label: title, value: list[lookNow(key)]?.name, fly: key }];
   const themes = { dark: { name: THEMES.dark }, light: { name: THEMES.light }, system: { name: THEMES.system, about: 'Light or dark, as Windows is set' } };
   const LOOKS = { layout: ['Layout', LAYOUTS], style: ['Style', STYLES], theme: ['Theme', themes] };
+  const lookRows = [...lookChoices('layout', 'Layout', LAYOUTS), ...lookChoices('style', 'Style', STYLES),
+    ...(STYLES[style()].themes ? lookChoices('theme', 'Theme', themes) : [])];
   const nKeys = info ? info.accounts.filter(a => a.key).length : 0;
   const pages = {
     main: { items: [
@@ -66,16 +68,11 @@ async function profileMenu(page = 'main') {
         info: 'With a free SteamGridDB key, Junction gets covers for games Steam doesn’t sell. It’s optional.' },
       ...(info ? [{ label: 'Play time from launchers', heading: true }, signInRow(info, 'epic', 'Epic Games'), signInRow(info, 'ea', 'EA app'), signInRow(info, 'ubisoft', 'Ubisoft Connect')] : []),
     ] },
+    // Preferences: the few on their own, the rest in a page each (Look, Trailers, App), so the list stays short.
     prefs: { title: 'Preferences', items: [
-      // Layout and Style show once there's more than one to choose from.
-      ...(Object.keys(LAYOUTS).length > 1 || Object.keys(STYLES).length > 1 || STYLES[style()].themes ? [{ label: 'Look', heading: true }] : []),
-      ...lookChoices('layout', 'Layout', LAYOUTS),
-      ...lookChoices('style', 'Style', STYLES),
-      ...(STYLES[style()].themes ? lookChoices('theme', 'Theme', themes) : []),
-      { ...prefToggle('trailers', 'Trailers behind the game you’re on', ['Trailers won’t play by themselves anymore.',
-        'A moment on a game on Home or in the Store now plays its trailer behind it.'], () => { if (!prefs.trailers) stopTrailer(); }),
-        info: 'On Home and in the Store, resting on a game for a moment plays its short trailer behind it, without sound. '
-          + 'Not in Classic, and not while you’re playing a game.' },
+      ...(lookRows.length ? [{ label: 'Look', go: 'look', get value() { return [LAYOUTS, STYLES].map((l, i) => l[lookNow(['layout', 'style'][i])]?.name).filter(Boolean).join(' · '); } }] : []),
+      { label: 'Trailers', go: 'trailers', get value() { return !prefs.trailers ? 'Off' : prefs.trailersFocus ? 'While in front' : 'On'; } },
+      ...(info ? [{ label: 'App', go: 'app', value: '' }] : []),
       { label: 'Library', heading: true },
       { ...prefToggle('smartCollections', 'Smart collections', ['Smart collections are hidden. They come back when you turn this on again.',
         'You can now save the Library’s filters as a smart collection: in the Library, choose More › Save as smart collection.'], () => render()),
@@ -93,26 +90,37 @@ async function profileMenu(page = 'main') {
             info: 'Steam can ask “Who’s playing?” every time it starts, so a game from Junction waits until you pick an account. '
               + 'When this is on, Junction turns that question off in Steam, also for when you open Steam yourself.' },
         ] : []),
-        { label: 'App', heading: true },
-        info.tray && toggle('closeToTray', 'Keep in the tray when closed', info.closeToTray,
-          ['Closing the window now quits Junction.', 'Closing the window now keeps Junction in the tray.']),
-        info.tray && toggle('dealAlerts', 'Tell me about wishlist deals', info.dealAlerts,
-          ['Junction won’t tell you about wishlist deals anymore.', 'Junction now tells you when a wishlist game gets cheaper.']),
-        info.tray && toggle('trayNotice', 'Say it’s still running when closed', info.trayNotice,
-          ['Junction won’t mention it’s in the tray anymore.', 'Junction now tells you it’s still running when you close the window.']),
-        { ...toggle('guideButton', 'Xbox button opens Junction', info.guideButton,
-          ['The Xbox button on your controller leaves Junction alone now.', 'The Xbox button on your controller now brings Junction to the front.']),
-          info: 'Pressing the Xbox button on your controller brings Junction to the front, also from a game or the tray. '
-            + 'Windows’ own Game Bar opens on that button too: to stop that, turn off “Open Game Bar using this button on a controller” '
-            + 'in Windows Settings › Gaming › Game Bar.' },
-        toggle('startWithWindows', 'Start with Windows', info.startWithWindows,
-          ['Junction won’t start with Windows anymore.', 'Junction now starts when you sign in to Windows.']),
-        info.tray && { ...toggle('startInTray', 'Start in the tray', info.startInTray,
-          ['Junction now opens its window when it starts with Windows.', 'Junction now stays in the tray when it starts with Windows.']),
-          info: 'When Junction starts with Windows, it opens its window. With this on, it waits in the tray instead, '
-            + 'by the clock, until you open it.' },
       ] : []),
     ].filter(Boolean) },
+    look: { title: 'Look', parent: 'prefs', items: lookRows },
+    trailers: { title: 'Trailers', parent: 'prefs', items: [
+      { ...prefToggle('trailers', 'Play trailers by themselves', ['Trailers won’t play by themselves anymore. A game’s clip waits for you to press play.',
+        'A moment on a game on Home or in the Store now plays its trailer behind it.'], () => { if (!prefs.trailers) { stopTrailer(); queueTrailer.appid = null; } }),
+        info: 'On Home and in the Store, resting on a game for a moment plays its short trailer behind it, without sound, and a game’s '
+          + 'Media tab plays its clip. Not in Classic, and not while you’re playing a game. When this is off, a clip waits for you to press play.' },
+      { ...prefToggle('trailersFocus', 'Only while Junction is in front', ['Trailers now also play while you’re using another window.',
+        'Trailers now pause while you’re using another window.'], syncTrailers),
+        info: 'Handy with Junction on a second monitor: trailers pause when you click into another window, and carry on when you come back to Junction.' },
+    ] },
+    app: { title: 'App', parent: 'prefs', items: info ? [
+      info.tray && toggle('closeToTray', 'Keep in the tray when closed', info.closeToTray,
+        ['Closing the window now quits Junction.', 'Closing the window now keeps Junction in the tray.']),
+      info.tray && toggle('dealAlerts', 'Tell me about wishlist deals', info.dealAlerts,
+        ['Junction won’t tell you about wishlist deals anymore.', 'Junction now tells you when a wishlist game gets cheaper.']),
+      info.tray && toggle('trayNotice', 'Say it’s still running when closed', info.trayNotice,
+        ['Junction won’t mention it’s in the tray anymore.', 'Junction now tells you it’s still running when you close the window.']),
+      { ...toggle('guideButton', 'Xbox button opens Junction', info.guideButton,
+        ['The Xbox button on your controller leaves Junction alone now.', 'The Xbox button on your controller now brings Junction to the front.']),
+        info: 'Pressing the Xbox button on your controller brings Junction to the front, also from a game or the tray. '
+          + 'Windows’ own Game Bar opens on that button too: to stop that, turn off “Open Game Bar using this button on a controller” '
+          + 'in Windows Settings › Gaming › Game Bar.' },
+      toggle('startWithWindows', 'Start with Windows', info.startWithWindows,
+        ['Junction won’t start with Windows anymore.', 'Junction now starts when you sign in to Windows.']),
+      info.tray && { ...toggle('startInTray', 'Start in the tray', info.startInTray,
+        ['Junction now opens its window when it starts with Windows.', 'Junction now stays in the tray when it starts with Windows.']),
+        info: 'When Junction starts with Windows, it opens its window. With this on, it waits in the tray instead, '
+          + 'by the clock, until you open it.' },
+    ].filter(Boolean) : [] },
     help: { title: 'Help', items: [
       { icon: PM.spark, label: 'Set up Junction again', run: () => (closeMenu(), setupWizard()) },
       { icon: PM.report, label: 'Report a problem', run: () => (closeMenu(), reportDialog()) },
@@ -196,7 +204,7 @@ async function profileMenu(page = 'main') {
     prefs[key] = k; savePrefs(); applyLook();
     if (key === 'layout') render();
     // After this click has finished (it mustn't count as a click outside the new menu).
-    setTimeout(() => profileMenu('prefs').then(() => $(`#ctx [data-pm][aria-haspopup][data-fly-row="${key}"]`)?.focus({ preventScroll: true })));
+    setTimeout(() => profileMenu('look').then(() => $(`#ctx [data-pm][aria-haspopup][data-fly-row="${key}"]`)?.focus({ preventScroll: true })));
   };
   const show = (name, from) => {
     const p = pages[name];
@@ -219,12 +227,12 @@ async function profileMenu(page = 'main') {
           </button>`).join('') +
       (name === 'main' ? `<div class="pm-foot">Junction${info ? ` ${esc(info.version)}` : ''}</div>` : '');
     // Coming back up lands on the row you came from.
-    const back = from && menu.querySelector(`[data-pm="${pages.main.items.findIndex(it => it.go === from)}"]`);
+    const back = from && menu.querySelector(`[data-pm="${items.findIndex(it => it.go === from)}"]`);
     (back || menu.querySelector('[data-pm]') || menu.querySelector('button')).focus({ preventScroll: true });
     menu.animate([{ opacity: 0, translate: `${from ? -10 : name === 'main' ? 0 : 10}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 140, easing: 'ease-out' });
   };
   // B, Escape and ← go back up from a submenu (the Escape handler asks this first).
-  menu.subBack = () => closeFly() || (menu.dataset.page !== 'main' ? (show('main', menu.dataset.page), true) : false);
+  menu.subBack = () => closeFly() || (menu.dataset.page !== 'main' ? (show(pages[menu.dataset.page].parent || 'main', menu.dataset.page), true) : false);
   menu.onclick = e => {
     // A tap on the (i) shows the explanation; it doesn't switch the setting.
     if (e.target.closest('[data-pm-info]')) { e.stopPropagation(); return showTip(e.target.closest('[data-pm]')); }

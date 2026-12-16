@@ -173,6 +173,14 @@ function sorted(games, how) {
   // Recently played: installed games first, then the rest, each newest first.
   return list.sort((a, b) => isInstalled(b) - isInstalled(a) || (b.lastPlayed || 0) - (a.lastPlayed || 0) || byName(a, b));
 }
+// A game's genre, from its tags: the first that names a kind of game (store tags also say "Multiplayer", "Pirates"...).
+const GENRES = new Set(['Action-Adventure', 'Action RPG', 'RPG', 'JRPG', 'CRPG', 'MMORPG', 'Strategy', 'Turn-Based Strategy', 'RTS', 'Grand Strategy',
+  '4X', 'Simulation', 'Racing', 'Sports', 'FPS', 'Shooter', 'Third-Person Shooter', 'Looter Shooter', 'Hero Shooter', 'Tactical', 'Battle Royale',
+  'Open World', 'Survival', 'Survival Horror', 'Horror', 'Puzzle', 'Platformer', 'Metroidvania', 'Fighting', 'Beat \'em up', 'Hack and Slash',
+  'Roguelike', 'Roguelite', 'Souls-like', 'Stealth', 'Sandbox', 'City Builder', 'Colony Sim', 'Farming Sim', 'Card Game', 'Deckbuilding',
+  'Visual Novel', 'Point & Click', 'Rhythm', 'Party Game', 'Tower Defense', 'MOBA', 'Bullet Hell', 'Incremental', 'Idler', 'Walking Simulator']);
+const LOOSE_GENRES = ['Action', 'Adventure', 'Casual'];
+const genreOf = t => (t.tags || []).find(g => GENRES.has(g)) || (t.tags || []).find(g => LOOSE_GENRES.includes(g)) || null;
 const findGame = id => titles.find(t => t.id === id) || titleOf.get(id);
 // The library entry for a store game, so the Store can say "you own this" and link to it.
 // Remembers what make() built until one of deps() changes (by identity), so pages that ask the same

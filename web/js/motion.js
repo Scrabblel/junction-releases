@@ -111,8 +111,12 @@ const mediaFor = appid => {
   return trailerMedia.get(appid);
 };
 const anyGamePlaying = () => Object.values(state.running).some(r => r?.state === 'playing');
+// Trailers play while the window can be seen, and (unless you turn it off) only while Junction is the window you're
+// using: with Junction on a second monitor they stop moving while you work in something else.
+const trailersMayPlay = () => !document.hidden && (!prefs.trailersFocus || document.hasFocus());
 function queueTrailer(appid) {
   clearTimeout(queueTrailer.timer);
+  queueTrailer.appid = appid;
   const want = appid ? `${render.last}:${appid}` : '';
   if (want === queueTrailer.want && $('#backdrop video.trailer')) return;
   queueTrailer.want = want;
@@ -122,7 +126,7 @@ function queueTrailer(appid) {
     const m = await mediaFor(String(appid));
     const bd = $('#backdrop');
     // Not while a game is being played (it needs the computer more), or the window is out of sight.
-    if (!m?.clip || !bd || queueTrailer.want !== want || anyGamePlaying() || document.hidden) return;
+    if (!m?.clip || !bd || queueTrailer.want !== want || anyGamePlaying() || !trailersMayPlay()) return;
     const v = document.createElement('video');
     v.className = 'trailer';
     v.muted = true; v.loop = true; v.playsInline = true;
@@ -141,6 +145,15 @@ function stopTrailer() {
     setTimeout(() => { v.pause(); v.remove(); }, 450);
   }
 }
-document.addEventListener('visibilitychange', () => {
-  for (const v of document.querySelectorAll('video.trailer')) document.hidden ? v.pause() : v.play().catch(() => {});
-});
+// Pause or carry on as the window is hidden, shown, left or come back to. A trailer that was waiting starts on return.
+function syncTrailers() {
+  const ok = trailersMayPlay(), videos = document.querySelectorAll('video.trailer, video.clip[data-auto]');
+  for (const v of videos) ok ? v.play().catch(() => {}) : v.pause();
+  if (ok && !$('#backdrop video.trailer') && queueTrailer.appid && queueTrailer.want?.startsWith(`${render.last}:`)) {
+    queueTrailer.want = '';
+    queueTrailer(queueTrailer.appid);
+  }
+}
+document.addEventListener('visibilitychange', syncTrailers);
+addEventListener('focus', syncTrailers);
+addEventListener('blur', syncTrailers);

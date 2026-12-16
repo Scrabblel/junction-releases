@@ -639,7 +639,7 @@ kbd { font: 600 11px/1 var(--font-body); padding: 3px 5px; border: 1px solid var
 .lrow:hover .lplay, .lrow:focus-visible .lplay { opacity: 1; }
 
 .ctx {
-  position: fixed; z-index: 40; min-width: 210px; max-width: 280px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 6px; display: grid;
+  position: fixed; z-index: 40; min-width: 210px; max-width: 280px; max-height: calc(100vh - 32px); overflow: hidden auto; padding: 6px; display: grid;
   background: var(--raised); border: 1px solid var(--rule); border-radius: calc(8px * var(--round)); box-shadow: 0 18px 40px -16px #000;
 }
 .ctx-title { padding: 6px 10px 8px; font-size: 12.5px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--rule); margin-bottom: 4px; }
