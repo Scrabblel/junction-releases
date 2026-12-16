@@ -75,7 +75,7 @@ async function profileMenu(page = 'main') {
       ...(info ? [{ label: 'App', go: 'app', value: '' }] : []),
       { label: 'Library', heading: true },
       { ...prefToggle('smartCollections', 'Smart collections', ['Smart collections are hidden. They come back when you turn this on again.',
-        'You can now save the Library’s filters as a smart collection: in the Library, choose More › Save as smart collection.'], () => render()),
+        'You can now save the Library’s filters as a smart collection: in the Library, choose More › Save these filters as one.'], () => render()),
         info: 'A smart collection fills itself: it’s a set of Library filters with a name, such as “Racing, installed”. '
           + 'It shows on Home and in the Library like your other collections. Off by default.' },
       ...(info ? [
