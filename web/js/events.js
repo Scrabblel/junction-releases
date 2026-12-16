@@ -273,24 +273,42 @@ document.addEventListener('input', e => {
     box.setSelectionRange(box.value.length, box.value.length);
   }, kb ? 450 : 150);
 });
-// Pointing at a game, by mouse or keyboard, shows its art behind Home and the Library.
-let pointTimer;
+// Pointing at a game, by mouse or keyboard, shows its art behind Home and the Library. Its trailer plays only while
+// you stay on it: a page opening on a game doesn't start one, and moving off the game (to anything but its own panel,
+// or out of the window) stops it.
+let pointTimer, lastInput = 'mouse';
+addEventListener('mousemove', e => { if (e.isTrusted && !document.documentElement.classList.contains('pad-input')) lastInput = 'mouse'; }, true);
+addEventListener('keydown', () => { lastInput = 'key'; }, true);
+function offGame(e) {
+  // The mouse moving off a game, but not the page scrolling under a mouse you aren't using.
+  if (e.type !== 'focusin' && (lastInput !== 'mouse' || document.documentElement.classList.contains('pad-input'))) return;
+  clearTimeout(pointTimer);
+  if (queueTrailer.appid || $('#backdrop video.trailer')) queueTrailer(null);
+}
 function onPoint(e) {
   const sel = e.target.closest?.('[data-sfocus]');
   if (sel && (state.view.name === 'store' || state.view.name === 'wishlist')) {
     clearTimeout(pointTimer);
-    return pointTimer = setTimeout(() => sel.dataset.sfocus !== state.sfocus && setStoreFocus(sel.dataset.sfocus), e.type === 'focusin' ? 0 : 90);
+    return pointTimer = setTimeout(() => {
+      if (sel.dataset.sfocus !== state.sfocus) setStoreFocus(sel.dataset.sfocus);
+      queueTrailer(store.games[sel.dataset.sfocus]?.steamAppId);
+    }, e.type === 'focusin' ? 0 : 90);
   }
   const el = e.target.closest?.('[data-focus]');
-  if (!el || (state.view.name !== 'home' && state.view.name !== 'library')) return;
-  clearTimeout(pointTimer);
-  pointTimer = setTimeout(() => {
-    const t = findGame(el.dataset.focus);
-    if (t && t.id !== state.focus) setFocus(t);
-  }, e.type === 'focusin' ? 0 : 90);
+  if (el && (state.view.name === 'home' || state.view.name === 'library')) {
+    clearTimeout(pointTimer);
+    return pointTimer = setTimeout(() => {
+      const t = findGame(el.dataset.focus);
+      if (!t) return;
+      if (t.id !== state.focus) setFocus(t);
+      queueTrailer(t.steamAppId);
+    }, e.type === 'focusin' ? 0 : 90);
+  }
+  if (!e.target.closest?.('#focus, #ctx, #layer')) offGame(e);
 }
 document.addEventListener('mouseover', onPoint);
 document.addEventListener('focusin', onPoint);
+document.addEventListener('mouseout', e => { if (!e.relatedTarget && e.isTrusted) offGame(e); });
 document.addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-open], [data-cl-pick]');  // a cover or row, or a game in Classic's list
   const t = el && findGame(el.dataset.open || el.dataset.clPick);

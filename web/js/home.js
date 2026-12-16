@@ -158,7 +158,6 @@ function setFocus(t) {
   state.focus = t.id;
   const a = t.art || {};
   setBackdrop(a.hero || customCover(t) || a.header || a.cover || '', !a.hero);
-  queueTrailer(t.steamAppId);
   const f = $('#focus');
   if (!f) return;
   const ach = achievementsOf(t)[0], news = latestNews(t);

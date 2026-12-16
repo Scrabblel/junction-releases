@@ -231,7 +231,6 @@ function setStoreFocus(id) {
   const p = storePanel(id);
   if (!p) return;
   setBackdrop(...p.bg);
-  queueTrailer(store.games[id]?.steamAppId);
   f.innerHTML = p.html;
 }
 // What the panel above the Store's and the wishlist's rows says about a game: its HTML and the picture behind it.
