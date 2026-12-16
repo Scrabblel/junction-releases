@@ -8,7 +8,7 @@ function loadPrefs(saved) {
                      launcherOrder: LAUNCHER_ORDER.slice(), collections: [], density: 'covers', theme: 'dark',
                      layout: 'console', style: 'junction',
                      uninstalledOpen: true, showFilters: false, accountsOpen: false, playWith: {}, wishAdded: {}, wishSort: 'cut',
-                     trailers: true, trailersFocus: true, smartCollections: false, smart: [] };
+                     trailers: true, trailersFocus: true, smartCollections: false, smart: [], statsCards: null };
   try {
     const p = Object.assign(defaults, saved || JSON.parse(localStorage.getItem(PREFS_KEY)) || {});
     for (const l of LAUNCHER_ORDER) {

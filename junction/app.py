@@ -8,6 +8,7 @@ data is ready, the page is told to redraw.
 """
 import copy
 import ctypes
+import datetime
 import json
 import logging
 import os
@@ -274,13 +275,15 @@ class Api:
 
     def _session(self, game_id, start, end):
         """A game started from Junction closed. Games Junction times itself have their days already; for Steam and GOG
-        ones, note the days played (their launchers keep the totals)."""
+        ones, note the days played (their launchers keep the totals). Every one keeps the session itself, for Stats."""
         g = self._game(game_id)
-        if g and not playtime.counts(g):
-            try:
+        try:
+            if g and not playtime.counts(g):
                 playtime.add_seen(game_id, start, end)
-            except OSError:
-                traceback.print_exc()
+            if g:
+                playtime.add_run(game_id, start, end)
+        except OSError:
+            traceback.print_exc()
 
     def _closed(self, game_id):
         """A game closed (started from Junction or not). Its launcher's hours and achievements are read again, so the
@@ -662,16 +665,20 @@ class Api:
     # ---------- your year in games (Stats) ----------
 
     def play_stats(self):
-        """For Stats: minutes per day over the last two months, and per month this year (recap.recent, recap.hours).
-        This year's months ask Steam Replay, so they're kept for an hour."""
+        """For Stats: minutes per day since January last year (recap.recent), and per month this year and last
+        (recap.hours), so Stats can go back month by month. The months ask Steam Replay, so they're kept for an hour."""
         try:
             games = (self._view() or {}).get("games") or []
             year = time.localtime().tm_year
             kept = getattr(self, "_year_hours", None)
             if not kept or kept[0] != year or time.time() - kept[1] > 3600:
-                h = recap.hours(games, year)
-                kept = self._year_hours = (year, time.time(), {"year": year, "byMonth": h["byMonth"], "steam": h["steam"]})
-            return dict(recap.recent(games), year=kept[2])
+                with ThreadPoolExecutor(2) as pool:
+                    got = dict(zip((year, year - 1), pool.map(lambda y: recap.hours(games, y), (year, year - 1))))
+                years = {str(y): {"year": y, "byMonth": h["byMonth"], "steam": h["steam"], "streak": h.get("streak"),
+                                  "replay": h.get("replay")} for y, h in got.items()}
+                kept = self._year_hours = (year, time.time(), years)
+            days = (datetime.date.today() - datetime.date(year - 1, 1, 1)).days + 1
+            return dict(recap.recent(games, days=days), year=kept[2][str(year)], years=kept[2])
         except Exception:  # noqa: BLE001
             traceback.print_exc()
             return None

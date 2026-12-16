@@ -10,7 +10,7 @@
 <script>
 // The styles and code are in web/css and web/js. They're asked for with the page's own address ending
 // (?v=version-date), so after an update WebView2 can't keep showing last version's copy (see app.page_url).
-const PAGE_FILES = { css: ['base', 'console', 'features', 'narrow', 'classic', 'big', 'looks'], js: ['host', 'prefs', 'data', 'home', 'library', 'nav', 'game', 'classic', 'store', 'media', 'menu', 'settings', 'setup', 'search', 'stats', 'router', 'playtime', 'keyboard', 'running', 'motion', 'session', 'recap', 'select', 'events', 'start'] };
+const PAGE_FILES = { css: ['base', 'console', 'features', 'narrow', 'classic', 'big', 'looks'], js: ['host', 'prefs', 'data', 'home', 'library', 'nav', 'game', 'classic', 'store', 'media', 'menu', 'settings', 'setup', 'search', 'stats', 'statcards', 'router', 'playtime', 'keyboard', 'running', 'motion', 'session', 'recap', 'select', 'events', 'start'] };
 for (const f of PAGE_FILES.css) document.write(`<link rel="stylesheet" href="css/${f}.css${location.search}">`);
 </script>
 

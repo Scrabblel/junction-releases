@@ -119,7 +119,8 @@ def replay(key, steamid, year):
             "streak": {"days": streak["longest_consecutive_days"],
                        "start": datetime.datetime.fromtimestamp(streak.get("rtime_start") or 0, datetime.timezone.utc).strftime("%Y-%m-%d"),
                        "apps": [int(a["appid"]) for a in streak.get("streak_games") or [] if a.get("appid")]}
-            if streak.get("longest_consecutive_days") and streak.get("rtime_start") else None}
+            if streak.get("longest_consecutive_days") and streak.get("rtime_start") else None,
+            "totals": _replay_totals(pt)}
     if final:
         try:
             os.makedirs(config.CACHE_DIR, exist_ok=True)
@@ -130,11 +131,20 @@ def replay(key, steamid, year):
     return _replay_answer(kept)
 
 
+def _replay_totals(pt):
+    """How much, in how many sessions, and how much of it with a controller or on a Steam Deck, from Replay."""
+    t = pt.get("total_stats") or {}
+    ranks = ((pt.get("game_rankings") or {}).get("controller_ranking") or {}).get("rankings") or []
+    return {"seconds": t.get("total_playtime_seconds") or 0, "sessions": t.get("total_sessions") or 0,
+            "controller": (t.get("controller_playtime_percentagex100") or 0) / 100, "deck": (t.get("deck_playtime_percentagex100") or 0) / 100,
+            "controllerApps": [int(r["appid"]) for r in ranks if r.get("appid")]}
+
+
 def _replay_answer(kept):
     """Replay as kept in the cache (JSON: text keys), back in replay()'s form. The first format had only the apps."""
     apps = kept["apps"] if "apps" in kept else kept
     return {"apps": {int(a): m for a, m in apps.items()}, "new": kept.get("new") or [], "old": kept.get("old") or [],
-            "streak": kept.get("streak")}
+            "streak": kept.get("streak"), "totals": kept.get("totals")}
 
 
 _STAMP = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.*)$")
@@ -155,10 +165,11 @@ def _read_logs(folder, names):
     return text
 
 
-def steam_log(account_ids, first, last):
+def steam_log(account_ids, first, last, sessions=None):
     """{app id: {"YYYY-MM-DD": minutes}} from Steam's logs on this PC, between two times (seconds), for the sessions
     played while one of these accounts (Steam's short account ids) was signed in. None when there are no logs. The
-    logs only go back a while (months), and only know this PC."""
+    logs only go back a while (months), and only know this PC. Each session also goes in `sessions` (a list), as
+    (app id, start, end), when one is given."""
     from .launchers import _steam_root
     root = _steam_root()
     folder = os.path.join(root or "", "logs")
@@ -182,6 +193,8 @@ def steam_log(account_ids, first, last):
         if began is None or ts <= began or whose(began) not in account_ids:
             return
         t, stop = max(began, first), min(ts, began + LONGEST, last)
+        if sessions is not None and stop > t:
+            sessions.append((app, t, stop))
         while t < stop:  # split at each midnight
             d = datetime.datetime.fromtimestamp(t)
             nxt = (datetime.datetime(d.year, d.month, d.day) + datetime.timedelta(days=1)).timestamp()
@@ -254,7 +267,7 @@ def hours(games, year, settings=None):
     asked = [(a, a.get("apiKey") or (keys[0] if keys else "")) for a in accounts]
     with ThreadPoolExecutor(4) as pool:
         answers = list(pool.map(lambda ak: replay(ak[1], ak[0]["steamId"], year) if ak[1] else None, asked))
-    used, rest, fresh, old, covered, streaks = set(), set(), set(), set(), set(), []
+    used, rest, fresh, old, covered, streaks, totals = set(), set(), set(), set(), set(), [], []
     for (a, _), got in zip(asked, answers):
         if got:
             used.add("replay")
@@ -266,6 +279,8 @@ def hours(games, year, settings=None):
             old |= {steam_ids[app] for app in got["old"] if app in steam_ids}
             if got["streak"]:
                 streaks.append(got["streak"])
+            if got["totals"]:
+                totals.append(got["totals"])
         elif str(a["steamId"]).isdigit():
             rest.add(int(a["steamId"]) - STEAMID64_BASE)
     if rest:  # no Replay for these accounts: what Steam's logs on this PC saw them play
@@ -310,7 +325,19 @@ def hours(games, year, settings=None):
 
     return {"minutes": round(sum(months)), "months": months, "games": {k: round(sum(v)) for k, v in per_game.items()},
             "byMonth": per_game, "steam": "both" if len(used) == 2 else next(iter(used), None), "since": since,
-            "fresh": sorted(fresh & set(per_game)), "streak": _streak(year, streaks, accounts, steam_ids)}
+            "fresh": sorted(fresh & set(per_game)), "streak": _streak(year, streaks, accounts, steam_ids),
+            "replay": _sum_totals(totals, steam_ids)}
+
+
+def _sum_totals(totals, steam_ids):
+    """Replay's totals over the accounts: sessions, and the share with a controller (and on a Steam Deck) by time."""
+    secs = sum(t["seconds"] for t in totals)
+    if not secs:
+        return None
+    share = lambda k: round(sum(t[k] * t["seconds"] for t in totals) / secs, 1)
+    apps = [steam_ids[a] for t in totals for a in t.get("controllerApps") or [] if a in steam_ids]
+    return {"minutes": round(secs / 60), "sessions": sum(t["sessions"] for t in totals), "controller": share("controller"),
+            "deck": share("deck"), "controllerGames": list(dict.fromkeys(apps))[:5]}
 
 
 def _streak(year, replay_streaks, accounts, steam_ids):
@@ -361,16 +388,18 @@ def _streak(year, replay_streaks, accounts, steam_ids):
 
 def recent(games, days=62, settings=None):
     """Minutes per day over the last `days` days, per game: {"days": {game id: {"YYYY-MM-DD": minutes}}, "steam":
-    "log" | None}. Steam's from its logs on this PC (every session, also ones started without Junction); everything
-    else from what Junction recorded. Steam on another PC or a Steam Deck isn't in it."""
+    "log" | None, "first": the first day with play, "runs": [[game id, start, end], ...] (each session)}. Steam's
+    from its logs on this PC (every session, also ones started without Junction); everything else from what Junction
+    recorded. Steam on another PC or a Steam Deck isn't in it."""
     from .steam_owned import steam_accounts
     settings = settings if settings is not None else config.load_settings()
     today = datetime.date.today()
     first_day = today - datetime.timedelta(days=days - 1)
     first = datetime.datetime.combine(first_day, datetime.time()).timestamp()
     out = {}
+    sessions = []
     try:
-        log = steam_log(_account_ids(steam_accounts(settings)), first, time.time() + 60)
+        log = steam_log(_account_ids(steam_accounts(settings)), first, time.time() + 60, sessions)
     except OSError:
         log = None
     steam_ids = _steam_ids(games)
@@ -385,8 +414,16 @@ def recent(games, days=62, settings=None):
         mine = out.setdefault(game_id, {})
         for d, m in per_day.items():
             mine[d] = mine.get(d, 0) + m
-    return {"days": {k: {d: round(m, 1) for d, m in v.items() if m >= 0.5} for k, v in out.items() if sum(v.values()) >= 0.5},
-            "steam": "log" if log is not None else None}
+    # Each session (game id, start, end): Steam's from its logs, the rest as Junction saw them start and stop.
+    runs = [[steam_ids[a], int(t0), int(t1)] for a, t0, t1 in sessions if a in steam_ids]
+    for gid, spans in playtime.runs_since(first).items():
+        if not (gid.startswith("steam:") and log is not None):
+            runs += [[gid, a, b] for a, b in spans]
+    days_out = {k: {d: round(m, 1) for d, m in v.items() if m >= 0.5} for k, v in out.items() if sum(v.values()) >= 0.5}
+    # The first day anything was played: before it, only Steam Replay's months are known (no days).
+    first_day_played = min((d for v in days_out.values() for d in v), default=None)
+    return {"days": days_out, "steam": "log" if log is not None else None, "first": first_day_played,
+            "runs": sorted(runs, key=lambda r: r[1])}
 
 
 # ---------- a picture of the recap's card, saved as PNG ----------

@@ -112,6 +112,25 @@ def add_seen(game_id, start, end):
         _save(data)
 
 
+def add_run(game_id, start, end):
+    """A game started from Junction ran from start to end (seconds): kept (the last 400) for Stats, which shows
+    how long your sessions are and at what time of day you play."""
+    if end - start < 60:
+        return
+    with _lock:
+        data = load()
+        runs = data.setdefault(game_id, {}).setdefault("runs", [])
+        runs.append([int(start), int(end)])
+        del runs[:-400]
+        _save(data)
+
+
+def runs_since(first):
+    """{game id: [[start, end], ...]}: the sessions add_run kept that ended after `first` (seconds)."""
+    return {gid: [r for r in e["runs"] if r[1] >= first] for gid, e in load().items()
+            if isinstance(e, dict) and e.get("runs")}
+
+
 def day_minutes(first, last):
     """{game id: {"YYYY-MM-DD": minutes}} for the days from first to last (both "YYYY-MM-DD"): what Junction timed,
     and the days Steam and GOG games started from Junction ran."""
@@ -161,7 +180,7 @@ def set_earlier(game_id, minutes):
             data.setdefault(game_id, {"minutes": 0.0, "sessions": 0})["earlier"] = round(minutes, 2)
         elif e is not None:
             e.pop("earlier", None)
-            if not e.get("minutes") and not e.get("sessions") and not e.get("lastPlayed") and not e.get("seen"):
+            if not e.get("minutes") and not e.get("sessions") and not e.get("lastPlayed") and not e.get("seen") and not e.get("runs"):
                 data.pop(game_id)
         _save(data)
 

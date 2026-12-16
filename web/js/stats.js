@@ -1,5 +1,5 @@
 // ---------- stats ----------
-// Play time per day (the last two months) and per month this year, from the app: asked when Stats opens, at most
+// Play time per day (since January last year) and per month (this year and last), from the app: asked when Stats opens, at most
 // every five minutes; the page is drawn again when it's here.
 let playStats = null, playStatsAt = 0, playStatsAsking = false;
 function askPlayStats() {
@@ -11,42 +11,99 @@ function askPlayStats() {
   }).catch(() => {}).finally(() => { playStatsAsking = false; });
 }
 const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-// This week and this month: minutes, each day of the month, and the games played most this week.
-function recentCard() {
-  const days = playStats?.days;
-  if (!days) return '';
-  const now = new Date(), today = dayKey(now);
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7), weekFrom = dayKey(monday);
-  const monthFrom = dayKey(new Date(now.getFullYear(), now.getMonth(), 1));
-  const perDay = {}, weekGames = new Map();
-  let week = 0, month = 0;
-  for (const [id, list] of Object.entries(days)) {
+// The Lately card can go back month by month (to January last year): ltBack is how many months back it shows.
+let ltBack = 0;
+// Play per day and per game, from playStats (hidden games left out).
+function playDays() {
+  const perDay = {}, perGameDay = new Map();
+  for (const [id, list] of Object.entries(playStats?.days || {})) {
     const t = findGame(id);
     if (!t || isHidden(t)) continue;
-    for (const [d, m] of Object.entries(list)) {
-      perDay[d] = (perDay[d] || 0) + m;
-      if (d >= monthFrom && d <= today) month += m;
-      if (d >= weekFrom && d <= today) { week += m; weekGames.set(t, (weekGames.get(t) || 0) + m); }
-    }
+    const mine = perGameDay.get(t) || {};
+    for (const [d, m] of Object.entries(list)) { perDay[d] = (perDay[d] || 0) + m; mine[d] = (mine[d] || 0) + m; }
+    perGameDay.set(t, mine);
   }
-  // Last month up to the same day, to compare with.
-  const before = new Date(now.getFullYear(), now.getMonth() - 1, 1), sameDay = dayKey(new Date(now.getFullYear(), now.getMonth() - 1, Math.min(now.getDate(), new Date(now.getFullYear(), now.getMonth(), 0).getDate())));
-  const lastMonth = Object.entries(perDay).filter(([d]) => d >= dayKey(before) && d <= sameDay).reduce((s, [, m]) => s + m, 0);
-  const n = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const cols = Array.from({ length: n }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth(), i + 1)));
+  return { perDay, perGameDay };
+}
+// One month: its minutes, and the games played most. Steam Replay knows every PC and account but only months; the
+// days come from this PC (Steam's logs) and Junction. The month counts whichever saw more.
+function monthPlay(y, m, play) {
+  const from = `${y}-${String(m + 1).padStart(2, '0')}-01`, to = `${y}-${String(m + 1).padStart(2, '0')}-31`;
+  const byDays = new Map(), byMonths = new Map();
+  for (const [t, list] of play.perGameDay) for (const [d, v] of Object.entries(list)) if (d >= from && d <= to) byDays.set(t, (byDays.get(t) || 0) + v);
+  for (const [id, list] of Object.entries(playStats?.years?.[y]?.byMonth || {})) {
+    const t = findGame(id);
+    if (t && !isHidden(t) && list[m]) byMonths.set(t, (byMonths.get(t) || 0) + list[m]);
+  }
+  const sum = map => [...map.values()].reduce((a, b) => a + b, 0);
+  const days = sum(byDays), months = sum(byMonths), games = days >= months ? byDays : byMonths;
+  return { minutes: Math.max(days, months), days, top: [...games].sort((a, b) => b[1] - a[1]).slice(0, 3), from, to };
+}
+// This week and this month (or a month before), each day of it, the twelve months around it, and its games.
+function recentCard() {
+  if (!playStats?.days) return '';
+  const now = new Date(), today = dayKey(now), play = playDays(), { perDay } = play;
+  const oldest = new Date(now.getFullYear() - 1, 0, 1);
+  const back = Math.max(0, Math.min(ltBack, (now.getFullYear() - oldest.getFullYear()) * 12 + now.getMonth()));
+  const shown = new Date(now.getFullYear(), now.getMonth() - back, 1), y = shown.getFullYear(), m = shown.getMonth();
+  const isNow = back === 0, label = `${MONTHS[m]}${y !== now.getFullYear() ? ` ${y}` : ''}`;
+  const mp = monthPlay(y, m, play), prev = new Date(y, m - 1, 1);
+  const before = prev >= oldest ? monthPlay(prev.getFullYear(), prev.getMonth(), play) : null;
+  let sums;
+  if (isNow) {
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7), weekFrom = dayKey(monday);
+    let week = 0;
+    const weekGames = new Map();
+    for (const [t, list] of play.perGameDay) for (const [d, v] of Object.entries(list)) if (d >= weekFrom && d <= today) { week += v; weekGames.set(t, (weekGames.get(t) || 0) + v); }
+    // Last month up to the same day, to compare with (by days: Replay doesn't say which days).
+    const sameDay = dayKey(new Date(now.getFullYear(), now.getMonth() - 1, Math.min(now.getDate(), new Date(now.getFullYear(), now.getMonth(), 0).getDate())));
+    const lastMonth = Object.entries(perDay).filter(([d]) => d >= dayKey(prev) && d <= sameDay).reduce((s, [, v]) => s + v, 0);
+    const change = lastMonth >= 60 ? Math.round((mp.days - lastMonth) / lastMonth * 100) : null;
+    sums = `<div><b>${esc(week ? hours(week) : '0 h')}</b><span>this week</span></div>
+      <div><b>${esc(mp.minutes ? hours(mp.minutes) : '0 h')}</b><span>this month${change !== null ? ` · <em class="${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '+' : ''}${change}%</em> on last month so far` : ''}</span></div>`;
+    mp.top = [...weekGames].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    mp.weekFrom = weekFrom;
+  } else {
+    const change = before?.minutes >= 60 ? Math.round((mp.minutes - before.minutes) / before.minutes * 100) : null;
+    const busiest = Object.entries(perDay).filter(([d]) => d >= mp.from && d <= mp.to).sort((a, b) => b[1] - a[1])[0];
+    sums = `<div><b>${esc(mp.minutes ? hours(mp.minutes) : '0 h')}</b><span>in ${esc(label)}${change !== null ? ` · <em class="${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '+' : ''}${change}%</em> on ${esc(MONTHS[prev.getMonth()])}` : ''}</span></div>
+      ${busiest ? `<div><b>${esc(hours(busiest[1]))}</b><span>most in one day, ${esc(new Date(`${busiest[0]}T12:00`).getDate())} ${esc(MONTHS[m])}</span></div>` : ''}`;
+  }
+  // Day by day, when the days are known (from the first day anything was recorded).
+  const n = new Date(y, m + 1, 0).getDate();
+  const cols = Array.from({ length: n }, (_, i) => dayKey(new Date(y, m, i + 1)));
+  const knownDays = playStats.first && mp.to >= playStats.first;
   const max = Math.max(...cols.map(d => perDay[d] || 0), 60);
-  const change = lastMonth >= 60 ? Math.round((month - lastMonth) / lastMonth * 100) : null;
-  const top = [...weekGames].sort((a, b) => b[1] - a[1]).slice(0, 3);
-  return `<section class="card recent-card"><h2>Lately</h2>
-    <div class="lt-sums">
-      <div><b>${esc(week ? hours(week) : '0 h')}</b><span>this week</span></div>
-      <div><b>${esc(month ? hours(month) : '0 h')}</b><span>this month${change !== null ? ` · <em class="${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '+' : ''}${change}%</em> on last month so far` : ''}</span></div>
-    </div>
-    <div class="day-cols" aria-hidden="true">${cols.map((d, i) => `<span class="${d === today ? 'today' : d > today ? 'later' : d >= weekFrom ? 'week' : ''}" style="--h:${((perDay[d] || 0) / max * 100).toFixed(1)}%" title="${esc(`${i + 1} ${MONTHS[now.getMonth()]}: ${hours(perDay[d] || 0) || '0 h'}`)}"><i></i>${(i + 1) % 5 === 0 || i === 0 ? `<small>${i + 1}</small>` : ''}</span>`).join('')}</div>
-    ${top.length ? `<div class="bars plain">${top.map(([t, m]) => `<button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bv">${esc(hours(m))} this week</span></button>`).join('')}</div>` : ''}
-    <p class="note">${playStats.steam === 'log' ? 'Steam from its logs on this PC; the rest' : 'What'} Junction timed while it was open or in the tray.</p>
+  // Twelve months to compare: the last twelve, or the whole year of the month shown when it's older than that.
+  const end = back > 11 ? new Date(y, 11, 1) : new Date(now.getFullYear(), now.getMonth(), 1);
+  const strip = Array.from({ length: 12 }, (_, i) => new Date(end.getFullYear(), end.getMonth() - 11 + i, 1)).filter(d => d >= oldest);
+  const stripMins = strip.map(d => monthPlay(d.getFullYear(), d.getMonth(), play).minutes), stripMax = Math.max(...stripMins, 60);
+  const ago = d => (now.getFullYear() - d.getFullYear()) * 12 + now.getMonth() - d.getMonth();
+  return `<section class="card recent-card"><div class="lt-head"><h2>Lately</h2>
+      <div class="lt-nav"><button class="icon-btn" data-lt-step="1" aria-label="The month before"${shown <= oldest ? ' disabled' : ''}>${ICON.back}</button>
+        <b>${esc(isNow ? 'This month' : label)}</b>
+        <button class="icon-btn" data-lt-step="-1" aria-label="The month after"${isNow ? ' disabled' : ''}>${ICON.chevron}</button></div></div>
+    <div class="lt-sums">${sums}</div>
+    ${knownDays ? `<div class="day-cols" aria-hidden="true">${cols.map((d, i) => `<span class="${d === today ? 'today' : d > today ? 'later' : isNow && d >= mp.weekFrom ? 'week' : ''}" style="--h:${((perDay[d] || 0) / max * 100).toFixed(1)}%" title="${esc(`${i + 1} ${MONTHS[m]}: ${hours(perDay[d] || 0) || '0 h'}`)}"><i></i>${(i + 1) % 5 === 0 || i === 0 ? `<small>${i + 1}</small>` : ''}</span>`).join('')}</div>`
+      : `<p class="note lt-nodays">Day by day isn’t known this far back: Steam Replay only counts months.</p>`}
+    <div class="lt-months" role="group" aria-label="Months">${strip.map((d, i) => `<button data-lt-to="${ago(d)}" class="${ago(d) === back ? 'on' : ''}" aria-label="${esc(`${MONTHS[d.getMonth()]} ${d.getFullYear()}: ${hours(stripMins[i]) || '0 h'}`)}" title="${esc(`${MONTHS[d.getMonth()]} ${d.getFullYear()}: ${hours(stripMins[i]) || '0 h'}`)}">
+      <i style="--h:${(stripMins[i] / stripMax * 100).toFixed(1)}%"></i><small>${MONTHS[d.getMonth()].slice(0, 3)}</small></button>`).join('')}</div>
+    ${mp.top.length ? `<div class="bars plain">${mp.top.map(([t, v]) => `<button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bv">${esc(hours(v))} ${isNow ? 'this week' : `in ${esc(MONTHS[m])}`}</span></button>`).join('')}</div>` : ''}
+    <p class="note">${playStats.steam === 'log' ? 'Steam’s days from its logs on this PC; the rest' : 'What'} Junction timed while it was open or in the tray. Steam Replay adds Steam’s months from every PC.</p>
   </section>`;
 }
+// The month arrows and the months: only this card is drawn again, and the selection stays on what you pressed.
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-lt-step], [data-lt-to]');
+  if (!b || b.disabled) return;
+  ltBack = b.dataset.ltTo != null ? +b.dataset.ltTo : Math.max(0, ltBack + +b.dataset.ltStep);
+  const card = $('.recent-card');
+  if (!card) return;
+  const keep = b.dataset.ltTo != null ? `[data-lt-to="${ltBack}"]` : `[data-lt-step="${b.dataset.ltStep}"]`;
+  card.outerHTML = recentCard();
+  const again = $(`.recent-card ${keep}`);
+  (again && !again.disabled ? again : $('.recent-card [data-lt-step]:not(:disabled)'))?.focus({ preventScroll: true });
+});
 // What you played each month this year, by genre (genreOf): the five you played most, then the rest.
 function genreMonthsCard() {
   const by = playStats?.year?.byMonth;
@@ -78,35 +135,21 @@ function renderStats() {
   const minutes = all.reduce((s, t) => s + (t.playtimeMinutes || 0), 0);
   const best = all.map(t => achievementsOf(t, true)[0]?.[1]).filter(Boolean);  // the games you played, not the ones you looked at
   const perfect = best.filter(([d, n]) => d === n).length;
-  const perLauncher = {};
-  for (const t of all) for (const l of new Set(t.copies.map(c => c.launcher))) perLauncher[l] = (perLauncher[l] || 0) + 1;
-  const perGenre = {};
-  for (const t of all) if (t.playtimeMinutes) for (const g of t.tags.slice(0, 3)) perGenre[g] = (perGenre[g] || 0) + t.playtimeMinutes;
-  const year = new Date().getFullYear();
-  // Launchers don't share hours per year, so this card lists what you played this year, most recent first.
-  const thisYear = all.filter(t => t.lastPlayed && new Date(t.lastPlayed * 1000).getFullYear() === year).sort((a, b) => b.lastPlayed - a.lastPlayed);
-  // Installed games you haven't played for two months (or ever), biggest first.
-  const idle = all.filter(t => isInstalled(t) && sizeOf(t) >= 1e9 && (!t.lastPlayed || Date.now() / 1000 - t.lastPlayed > 60 * 864e2))
-    .sort((a, b) => sizeOf(b) - sizeOf(a));
-  const idleBytes = idle.reduce((s, t) => s + sizeOf(t), 0);
-  const bars = (rows, fmt) => {
-    const max = Math.max(...rows.map(r => r.v), 1);
-    return `<div class="bars">${rows.map(r => `
-      <${r.id ? `button data-open="${esc(r.id)}"` : 'div'} class="bar-row" style="${r.c || ''}">
-        <span class="bl">${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span><span class="bt"><i style="width:${(r.v / max * 100).toFixed(1)}%"></i></span><span class="bv">${esc(fmt(r.v))}</span>
-      </${r.id ? 'button' : 'div'}>`).join('')}</div>`;
-  };
   const counting = render.fresh !== false;
   const kpi = (v, label, suffix = '') => `<div class="kpi"><b data-to="${v}" data-suffix="${esc(suffix)}">${counting ? 0 : v.toLocaleString('en-GB')}${esc(suffix)}</b><span>${esc(label)}</span></div>`;
-  const gameRows = list => list.map(t => ({ label: t.name, v: t.playtimeMinutes, id: t.id, c: lineVar(t.launcher) }));
   const top = sorted(all.filter(t => t.playtimeMinutes), 'played')[0];
+  // The cards you chose, in your order (Edit Stats).
+  const cards = statLayout().filter(s => s.on).map(s => cardById(s.id).draw(s)).join('');
   $('#main').innerHTML = `
     <div class="statspage">
       <div class="backdrop" id="backdrop" aria-hidden="true"></div>
       <div class="st-inner">
         <div class="st-head">
           <h1>Stats</h1>
-          <button class="pill recap-open" id="recap-open">${ICON.star} Your ${recapYear()} in games</button>
+          <div class="st-btns">
+            <button class="pill recap-open" id="recap-open">${ICON.star} Your ${recapYear()} in games</button>
+            <button class="pill" id="edit-stats">${PM.sliders} Edit Stats</button>
+          </div>
           <p class="note">${host.inApp ? 'Play time from Steam, GOG Galaxy, Ubisoft Connect and (when you sign in) Epic and EA, plus what Junction times itself. Sign in to Ubisoft to keep its numbers up to date.'
             : 'Steam and GOG Galaxy share play time. The desktop app also reads the other launchers.'}</p>
         </div>
@@ -116,22 +159,11 @@ function renderStats() {
             <div>${kpi(all.filter(isInstalled).length, 'installed')}${kpi(onSteam.filter(t => !t.playtimeMinutes).length, 'never played on Steam')}</div>
             <div>${kpi(best.reduce((s, [d]) => s + d, 0), 'achievements')}${kpi(perfect, perfect === 1 ? 'game at 100%' : 'games at 100%')}</div>
           </div>
-          ${recentCard()}
-          <section class="card"><h2>Most played</h2>${bars(gameRows(sorted(all.filter(t => t.playtimeMinutes), 'played').slice(0, 8)), hours)}</section>
-          <section class="card"><h2>Played in ${year} ${thisYear.length ? `<i>${thisYear.length} ${thisYear.length === 1 ? 'game' : 'games'}</i>` : ''}</h2>
-            ${thisYear.length ? `<div class="bars plain">${thisYear.slice(0, 8).map(t => `
-              <button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bv">${esc(when(t.lastPlayed))}</span></button>`).join('')}</div>`
-              : '<p class="note">Nothing yet this year.</p>'}</section>
-          <section class="card"><h2>Free up space ${idle.length ? `<i>${esc(size(idleBytes))}</i>` : ''}</h2>
-            ${idle.length ? bars(idle.map(t => ({ label: t.name, sub: t.lastPlayed ? `Last played ${whenLower(t.lastPlayed)}` : 'Never played', v: sizeOf(t), id: t.id, c: lineVar(t.launcher) })), size)
-              + '<p class="note">Installed games you haven\'t played in two months. Open one and choose ··· → Uninstall.</p>'
-              : emptyState(null, 'Nothing to clean up', 'You played every installed game in the last two months.')}</section>
-          <section class="card"><h2>Hours by genre</h2>${bars(Object.entries(perGenre).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([g, v]) => ({ label: g, v, c: '--c: var(--signal)' })), hours)}</section>
-          ${genreMonthsCard()}
-          <section class="card"><h2>Games per launcher</h2>${bars(Object.entries(perLauncher).sort((a, b) => b[1] - a[1]).map(([l, v]) => ({ label: lib.launchers[l], v, c: lineVar(l) })), v => String(v))}</section>
+          ${cards || '<section class="card"><p class="note">No cards are switched on. Press Edit Stats to choose some.</p></section>'}
         </div>
       </div>
     </div>`;
+  $('#edit-stats').onclick = () => editStatsDialog();
   if (top) setBackdrop((top.art || {}).hero || (top.art || {}).header || (top.art || {}).cover || '', true);
   // Opening Stats: the cards come in one after another, their bars grow and the numbers count up. Drawn again (new
   // play time came in), it just shows the new numbers.
