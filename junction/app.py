@@ -21,6 +21,7 @@ import time
 import traceback
 import urllib.parse
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 
 import webview
 
@@ -660,11 +661,35 @@ class Api:
 
     # ---------- your year in games (Stats) ----------
 
+    def play_stats(self):
+        """For Stats: minutes per day over the last two months, and per month this year (recap.recent, recap.hours).
+        This year's months ask Steam Replay, so they're kept for an hour."""
+        try:
+            games = (self._view() or {}).get("games") or []
+            year = time.localtime().tm_year
+            kept = getattr(self, "_year_hours", None)
+            if not kept or kept[0] != year or time.time() - kept[1] > 3600:
+                h = recap.hours(games, year)
+                kept = self._year_hours = (year, time.time(), {"year": year, "byMonth": h["byMonth"], "steam": h["steam"]})
+            return dict(recap.recent(games), year=kept[2])
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+            return None
+
     def year_review(self, year=None):
-        """What the year recap shows: achievements unlocked this year, by month and game, the rarest, games at 100%."""
+        """What the year recap shows: achievements unlocked this year (by month and game, the rarest, games at 100%) and
+        the hours played (recap.hours)."""
         try:
             year = int(year or time.localtime().tm_year)
-            return recap.review((self._view() or {}).get("games") or [], self.get_achievements, year)
+            games = (self._view() or {}).get("games") or []
+            with ThreadPoolExecutor(2) as pool:  # the hours (Steam Replay) while the achievements are read
+                hours = pool.submit(recap.hours, games, year)
+                out = recap.review(games, self.get_achievements, year)
+            try:
+                out["hours"] = hours.result()
+            except Exception:  # noqa: BLE001 - the recap goes on without hours
+                traceback.print_exc()
+            return out
         except Exception:  # noqa: BLE001
             traceback.print_exc()
             return None

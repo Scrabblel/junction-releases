@@ -1,5 +1,78 @@
 // ---------- stats ----------
+// Play time per day (the last two months) and per month this year, from the app: asked when Stats opens, at most
+// every five minutes; the page is drawn again when it's here.
+let playStats = null, playStatsAt = 0, playStatsAsking = false;
+function askPlayStats() {
+  if (!host.inApp || playStatsAsking || Date.now() - playStatsAt < 5 * 60e3) return;
+  playStatsAsking = true;
+  host.playStats().then(v => {
+    if (v) { playStats = v; playStatsAt = Date.now(); }
+    if (v && state.view.name === 'stats') render();
+  }).catch(() => {}).finally(() => { playStatsAsking = false; });
+}
+const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// This week and this month: minutes, each day of the month, and the games played most this week.
+function recentCard() {
+  const days = playStats?.days;
+  if (!days) return '';
+  const now = new Date(), today = dayKey(now);
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7), weekFrom = dayKey(monday);
+  const monthFrom = dayKey(new Date(now.getFullYear(), now.getMonth(), 1));
+  const perDay = {}, weekGames = new Map();
+  let week = 0, month = 0;
+  for (const [id, list] of Object.entries(days)) {
+    const t = findGame(id);
+    if (!t || isHidden(t)) continue;
+    for (const [d, m] of Object.entries(list)) {
+      perDay[d] = (perDay[d] || 0) + m;
+      if (d >= monthFrom && d <= today) month += m;
+      if (d >= weekFrom && d <= today) { week += m; weekGames.set(t, (weekGames.get(t) || 0) + m); }
+    }
+  }
+  // Last month up to the same day, to compare with.
+  const before = new Date(now.getFullYear(), now.getMonth() - 1, 1), sameDay = dayKey(new Date(now.getFullYear(), now.getMonth() - 1, Math.min(now.getDate(), new Date(now.getFullYear(), now.getMonth(), 0).getDate())));
+  const lastMonth = Object.entries(perDay).filter(([d]) => d >= dayKey(before) && d <= sameDay).reduce((s, [, m]) => s + m, 0);
+  const n = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const cols = Array.from({ length: n }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth(), i + 1)));
+  const max = Math.max(...cols.map(d => perDay[d] || 0), 60);
+  const change = lastMonth >= 60 ? Math.round((month - lastMonth) / lastMonth * 100) : null;
+  const top = [...weekGames].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return `<section class="card recent-card"><h2>Lately</h2>
+    <div class="lt-sums">
+      <div><b>${esc(week ? hours(week) : '0 h')}</b><span>this week</span></div>
+      <div><b>${esc(month ? hours(month) : '0 h')}</b><span>this month${change !== null ? ` · <em class="${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '+' : ''}${change}%</em> on last month so far` : ''}</span></div>
+    </div>
+    <div class="day-cols" aria-hidden="true">${cols.map((d, i) => `<span class="${d === today ? 'today' : d > today ? 'later' : d >= weekFrom ? 'week' : ''}" style="--h:${((perDay[d] || 0) / max * 100).toFixed(1)}%" title="${esc(`${i + 1} ${MONTHS[now.getMonth()]}: ${hours(perDay[d] || 0) || '0 h'}`)}"><i></i>${(i + 1) % 5 === 0 || i === 0 ? `<small>${i + 1}</small>` : ''}</span>`).join('')}</div>
+    ${top.length ? `<div class="bars plain">${top.map(([t, m]) => `<button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bv">${esc(hours(m))} this week</span></button>`).join('')}</div>` : ''}
+    <p class="note">${playStats.steam === 'log' ? 'Steam from its logs on this PC; the rest' : 'What'} Junction timed while it was open or in the tray.</p>
+  </section>`;
+}
+// What you played each month this year, by genre (a game's first genre): the five you played most, then the rest.
+function genreMonthsCard() {
+  const by = playStats?.year?.byMonth;
+  if (!by) return '';
+  const months = Array.from({ length: 12 }, () => ({})), total = {};
+  for (const [id, list] of Object.entries(by)) {
+    const t = findGame(id);
+    if (!t || isHidden(t)) continue;
+    const g = t.tags[0] || 'Other';
+    list.forEach((m, i) => { if (m) { months[i][g] = (months[i][g] || 0) + m; total[g] = (total[g] || 0) + m; } });
+  }
+  const top = Object.entries(total).filter(([g]) => g !== 'Other').sort((a, b) => b[1] - a[1]).slice(0, 5).map(([g]) => g);
+  if (!top.length) return '';
+  const group = g => top.includes(g) ? g : 'Other';
+  const stacks = months.map(m => { const s = {}; for (const [g, v] of Object.entries(m)) s[group(g)] = (s[group(g)] || 0) + v; return s; });
+  const max = Math.max(...stacks.map(s => Object.values(s).reduce((a, b) => a + b, 0)), 60);
+  const keys = [...top, ...(stacks.some(s => s.Other) ? ['Other'] : [])];
+  const nowMonth = playStats.year.year === new Date().getFullYear() ? new Date().getMonth() : 11;
+  return `<section class="card genre-months"><h2>Genres by month <i>${playStats.year.year}</i></h2>
+    <div class="gm-cols">${stacks.map((s, i) => `<span class="${i > nowMonth ? 'later' : ''}" title="${esc(`${MONTHS[i]}: ${keys.filter(k => s[k]).map(k => `${k} ${hours(s[k])}`).join(', ') || 'nothing'}`)}">
+      <span class="gm-stack" style="--h:${(Object.values(s).reduce((a, b) => a + b, 0) / max * 100).toFixed(1)}%">${keys.filter(k => s[k]).map(k => `<i class="gm-${keys.indexOf(k)}" style="flex: ${s[k]} 1 0"></i>`).join('')}</span><small>${MONTHS[i].slice(0, 1)}</small></span>`).join('')}</div>
+    <div class="gm-key">${keys.map((k, i) => `<small><i class="gm-${i}"></i>${esc(k)}</small>`).join('')}</div>
+  </section>`;
+}
 function renderStats() {
+  askPlayStats();
   const all = titles.filter(t => !isHidden(t));
   const onSteam = all.filter(t => t.copies.some(c => c.launcher === 'steam'));
   const minutes = all.reduce((s, t) => s + (t.playtimeMinutes || 0), 0);
@@ -43,6 +116,7 @@ function renderStats() {
             <div>${kpi(all.filter(isInstalled).length, 'installed')}${kpi(onSteam.filter(t => !t.playtimeMinutes).length, 'never played on Steam')}</div>
             <div>${kpi(best.reduce((s, [d]) => s + d, 0), 'achievements')}${kpi(perfect, perfect === 1 ? 'game at 100%' : 'games at 100%')}</div>
           </div>
+          ${recentCard()}
           <section class="card"><h2>Most played</h2>${bars(gameRows(sorted(all.filter(t => t.playtimeMinutes), 'played').slice(0, 8)), hours)}</section>
           <section class="card"><h2>Played in ${year} ${thisYear.length ? `<i>${thisYear.length} ${thisYear.length === 1 ? 'game' : 'games'}</i>` : ''}</h2>
             ${thisYear.length ? `<div class="bars plain">${thisYear.slice(0, 8).map(t => `
@@ -53,6 +127,7 @@ function renderStats() {
               + '<p class="note">Installed games you haven\'t played in two months. Open one and choose ··· → Uninstall.</p>'
               : emptyState(null, 'Nothing to clean up', 'You played every installed game in the last two months.')}</section>
           <section class="card"><h2>Hours by genre</h2>${bars(Object.entries(perGenre).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([g, v]) => ({ label: g, v, c: '--c: var(--signal)' })), hours)}</section>
+          ${genreMonthsCard()}
           <section class="card"><h2>Games per launcher</h2>${bars(Object.entries(perLauncher).sort((a, b) => b[1] - a[1]).map(([l, v]) => ({ label: lib.launchers[l], v, c: lineVar(l) })), v => String(v))}</section>
         </div>
       </div>

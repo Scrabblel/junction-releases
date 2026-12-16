@@ -1,14 +1,26 @@
 """Your year in games: what the year recap on the Stats page shows.
 
-Launchers don't say how many hours you played in a given year, only in total, so the recap counts what has a date:
-the games you played this year (last played in it) and the achievements you unlocked in it, with their dates. Only
-games played this year can have achievements unlocked this year, so only their lists are read.
+Achievements: the games you played this year (last played in it) and the ones you unlocked in it, with their dates.
+Only games played this year can have achievements unlocked this year, so only their lists are read.
+
+Hours: most launchers only keep a total over all years, so hours per year come from what has dates:
+  - Steam: Steam Replay (Steam's Year in Review), per account: seconds per game per month. It works with a normal
+    Steam Web API key. When Steam gives an account none (no key, or its Replay is private), Steam's own logs on this
+    PC fill in: logs\\gameprocess_log.txt has every session, connection_log.txt who was signed in.
+  - Everything else: the minutes per day Junction recorded while it timed the game (playtime.py).
 """
+import bisect
 import datetime
+import json
 import os
+import re
 import struct
+import time
+import urllib.parse
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+
+from . import config, playtime
 
 
 def year_bounds(year):
@@ -61,6 +73,231 @@ def review(games, achievements_for, year):
     return {"year": year, "unlocked": len(unlocks), "months": months, "games": per_game, "rarest": rated[:5],
             "perfect": sorted(perfect, key=lambda p: p["at"]), "first": unlocks[0] if unlocks else None,
             "looked": len(by_source), "answered": sum(1 for d in lists.values() if d)}
+
+
+# ---------- hours played in a year ----------
+
+STEAMID64_BASE = 76561197960265728
+
+
+def replay(key, steamid, year):
+    """Steam Replay for one account and year: {app id: [12 months of minutes]}, or None when Steam has nothing to
+    give (a private Replay, no play that year, a wrong key). Past years don't change, so they're kept in the cache."""
+    path = os.path.join(config.CACHE_DIR, f"replay-{steamid}-{year}.json")
+    final = year < time.localtime().tm_year
+    if final:
+        try:
+            with open(path, encoding="utf-8") as f:
+                kept = json.load(f)
+            return {int(a): m for a, m in kept.items()} if kept else None
+        except (OSError, ValueError):
+            pass
+    from .art import get_json
+    url = "https://api.steampowered.com/ISaleFeatureService/GetUserYearInReview/v1/?" + urllib.parse.urlencode(
+        {"key": key, "steamid": steamid, "year": year})
+    try:
+        stats = (get_json(url, timeout=20).get("response") or {}).get("stats") or {}
+    except config.NET_ERRORS:
+        return None
+    out = {}
+    for m in (stats.get("playtime_stats") or {}).get("months") or []:
+        first = datetime.datetime.fromtimestamp(m.get("rtime_month") or 0, datetime.timezone.utc)  # midnight UTC
+        if first.year != year:
+            continue
+        month = first.month - 1
+        for app in m.get("appid") or []:
+            secs = (app.get("stats") or {}).get("total_playtime_seconds") or 0
+            if secs > 0:
+                out.setdefault(int(app["appid"]), [0.0] * 12)[month] += secs / 60
+    if final:
+        try:
+            os.makedirs(config.CACHE_DIR, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(out, f)
+        except OSError:
+            pass
+    return out or None
+
+
+_STAMP = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.*)$")
+_STARTS = re.compile(r"^AppID (\d+) adding PID (\d+) as a tracked process")
+_ENDS = re.compile(r"^AppID (\d+) no longer tracking PID (\d+)")
+_SIGNED_IN = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] \[[^\]]*\] \[U:1:(\d+)\]", re.M)
+LONGEST = 24 * 3600  # a session whose end the log missed counts a day at most
+
+
+def _read_logs(folder, names):
+    text = ""
+    for name in names:  # oldest first
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
+                text += f.read() + "\n"
+        except OSError:
+            pass
+    return text
+
+
+def steam_log(account_ids, first, last):
+    """{app id: {"YYYY-MM-DD": minutes}} from Steam's logs on this PC, between two times (seconds), for the sessions
+    played while one of these accounts (Steam's short account ids) was signed in. None when there are no logs. The
+    logs only go back a while (months), and only know this PC."""
+    from .launchers import _steam_root
+    root = _steam_root()
+    folder = os.path.join(root or "", "logs")
+    if not root or not os.path.isfile(os.path.join(folder, "gameprocess_log.txt")):
+        return None
+    when = lambda stamp: time.mktime(time.strptime(stamp, "%Y-%m-%d %H:%M:%S"))  # the logs use local time
+    signed = sorted((when(m.group(1)), int(m.group(2)))
+                    for m in _SIGNED_IN.finditer(_read_logs(folder, ("connection_log.previous.txt", "connection_log.txt")))
+                    if m.group(2) != "0")
+    at = [s[0] for s in signed]
+
+    def whose(ts):
+        i = bisect.bisect_right(at, ts) - 1
+        return signed[i][1] if i >= 0 else None
+
+    out, running, since = {}, {}, {}
+
+    def close(app, ts):
+        began = since.pop(app, None)
+        running.pop(app, None)
+        if began is None or ts <= began or whose(began) not in account_ids:
+            return
+        t, stop = max(began, first), min(ts, began + LONGEST, last)
+        while t < stop:  # split at each midnight
+            d = datetime.datetime.fromtimestamp(t)
+            nxt = (datetime.datetime(d.year, d.month, d.day) + datetime.timedelta(days=1)).timestamp()
+            days = out.setdefault(app, {})
+            key = d.strftime("%Y-%m-%d")
+            days[key] = days.get(key, 0) + (min(stop, nxt) - t) / 60
+            t = min(stop, nxt)
+
+    end_of_log = None
+    for line in _read_logs(folder, ("gameprocess_log.previous.txt", "gameprocess_log.txt")).splitlines():
+        m = _STAMP.match(line.strip())
+        if not m:
+            continue
+        ts, what = when(m.group(1)), m.group(2)
+        end_of_log = ts
+        if what.startswith("Client version"):  # Steam started again: what still ran ended before
+            for app in list(since):
+                close(app, ts)
+        elif (s := _STARTS.match(what)):
+            app = int(s.group(1))
+            if not running.get(app):
+                since[app] = ts
+            running.setdefault(app, set()).add(s.group(2))
+        elif (s := _ENDS.match(what)):
+            app = int(s.group(1))
+            running.get(app, set()).discard(s.group(2))
+            if not running.get(app):
+                close(app, ts)
+    for app in list(since):  # still running when the log was last written (or now)
+        close(app, max(end_of_log or 0, min(time.time(), last)))
+    return out
+
+
+def _by_month(days):
+    months = [0.0] * 12
+    for d, m in days.items():
+        months[int(d[5:7]) - 1] += m
+    return months
+
+
+def _steam_ids(games):
+    ids = {}
+    for g in games:
+        if g.get("launcher") == "steam" and str(g.get("steamAppId") or "").isdigit():
+            ids.setdefault(int(g["steamAppId"]), g["id"])
+    return ids
+
+
+def _account_ids(accounts):
+    return {int(a["steamId"]) - STEAMID64_BASE for a in accounts if str(a.get("steamId") or "").isdigit()}
+
+
+def hours(games, year, settings=None):
+    """Hours played in a year: {"minutes", "months": [12], "games": {game id: minutes}, "steam": "replay" | "log" |
+    "both" | None, "since": first day Junction recorded or None}. All in minutes."""
+    from .steam_owned import steam_accounts
+    settings = settings if settings is not None else config.load_settings()
+    steam_ids = _steam_ids(games)
+    per_game = {}
+
+    def add(game_id, months):
+        mine = per_game.setdefault(game_id, [0.0] * 12)
+        for i, m in enumerate(months):
+            mine[i] += m
+
+    # Steam: Replay for each account, with a key of its own or one borrowed from another account.
+    accounts = steam_accounts(settings)
+    keys = [a.get("apiKey") for a in accounts if a.get("apiKey")]
+    asked = [(a, a.get("apiKey") or (keys[0] if keys else "")) for a in accounts]
+    with ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(lambda ak: replay(ak[1], ak[0]["steamId"], year) if ak[1] else None, asked))
+    used, rest = set(), set()
+    for (a, _), got in zip(asked, answers):
+        if got:
+            used.add("replay")
+            for app, months in got.items():
+                if app in steam_ids:
+                    add(steam_ids[app], months)
+        elif str(a["steamId"]).isdigit():
+            rest.add(int(a["steamId"]) - STEAMID64_BASE)
+    if rest:  # no Replay for these accounts: what Steam's logs on this PC saw them play
+        try:
+            got = steam_log(rest, *year_bounds(year)) or {}
+        except OSError:
+            got = {}
+        if got:
+            used.add("log")
+        for app, days in got.items():
+            if app in steam_ids:
+                add(steam_ids[app], _by_month(days))
+
+    # Everything else: Junction's own records. Steam games' days it noted only count when Steam had nothing.
+    since = None
+    for game_id, months in playtime.year_months(year).items():
+        if game_id.startswith("steam:") and used:
+            continue
+        add(game_id, months)
+    days = [d for e in playtime.load().values() if isinstance(e, dict) for d in (*(e.get("days") or {}), *(e.get("seen") or {}))]
+    since = min(days) if days else None
+
+    per_game = {k: [round(m, 1) for m in v] for k, v in per_game.items() if sum(v) >= 1}
+    months = [round(sum(v[i] for v in per_game.values()), 1) for i in range(12)]
+    return {"minutes": round(sum(months)), "months": months, "games": {k: round(sum(v)) for k, v in per_game.items()},
+            "byMonth": per_game, "steam": "both" if len(used) == 2 else next(iter(used), None), "since": since}
+
+
+def recent(games, days=62, settings=None):
+    """Minutes per day over the last `days` days, per game: {"days": {game id: {"YYYY-MM-DD": minutes}}, "steam":
+    "log" | None}. Steam's from its logs on this PC (every session, also ones started without Junction); everything
+    else from what Junction recorded. Steam on another PC or a Steam Deck isn't in it."""
+    from .steam_owned import steam_accounts
+    settings = settings if settings is not None else config.load_settings()
+    today = datetime.date.today()
+    first_day = today - datetime.timedelta(days=days - 1)
+    first = datetime.datetime.combine(first_day, datetime.time()).timestamp()
+    out = {}
+    try:
+        log = steam_log(_account_ids(steam_accounts(settings)), first, time.time() + 60)
+    except OSError:
+        log = None
+    steam_ids = _steam_ids(games)
+    for app, per_day in (log or {}).items():
+        if app in steam_ids:
+            mine = out.setdefault(steam_ids[app], {})
+            for d, m in per_day.items():
+                mine[d] = mine.get(d, 0) + m
+    for game_id, per_day in playtime.day_minutes(first_day.isoformat(), today.isoformat()).items():
+        if game_id.startswith("steam:") and log is not None:
+            continue  # the log has these sessions already
+        mine = out.setdefault(game_id, {})
+        for d, m in per_day.items():
+            mine[d] = mine.get(d, 0) + m
+    return {"days": {k: {d: round(m, 1) for d, m in v.items() if m >= 0.5} for k, v in out.items() if sum(v.values()) >= 0.5},
+            "steam": "log" if log is not None else None}
 
 
 # ---------- a picture of the recap's card, saved as PNG ----------

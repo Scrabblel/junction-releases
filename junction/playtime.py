@@ -112,23 +112,41 @@ def add_seen(game_id, start, end):
         _save(data)
 
 
-def year_minutes(year):
-    """{game id: minutes played in that year} from what Junction recorded. Time Junction counted before it kept days
-    (versions before 1.1) has no date; it's put in the year the game was last played when that's this year or
-    earlier than 2027 (Junction first counted in October 2026, so it can only be from 2026)."""
+def day_minutes(first, last):
+    """{game id: {"YYYY-MM-DD": minutes}} for the days from first to last (both "YYYY-MM-DD"): what Junction timed,
+    and the days Steam and GOG games started from Junction ran."""
     out = {}
     for game_id, e in load().items():
         if not isinstance(e, dict):
             continue
-        days = e.get("days") or {}
-        n = sum(m for d, m in days.items() if d.startswith(f"{year}-"))
-        n += sum(m for d, m in (e.get("seen") or {}).items() if d.startswith(f"{year}-"))
-        undated = (e.get("minutes") or 0) - sum(days.values())
-        last = time.localtime(e["lastPlayed"]).tm_year if e.get("lastPlayed") else None
-        if undated >= 1 and last == year and year <= 2026:
-            n += undated
-        if n >= 1:
-            out[game_id] = round(n, 1)
+        for part in ("days", "seen"):
+            for d, m in (e.get(part) or {}).items():
+                if first <= d <= last and m:
+                    mine = out.setdefault(game_id, {})
+                    mine[d] = round(mine.get(d, 0) + m, 2)
+    return out
+
+
+def year_months(year):
+    """{game id: [12 months of minutes]} from what Junction recorded in that year. Time Junction counted before it
+    kept days (before version 1.1) has no date: it goes in the month the game was last played, if that's in 2026
+    or earlier (Junction first counted in October 2026, so it can't be older than that year)."""
+    out = {}
+    for game_id, e in load().items():
+        if not isinstance(e, dict):
+            continue
+        months = [0.0] * 12
+        for part in ("days", "seen"):
+            for d, m in (e.get(part) or {}).items():
+                if d.startswith(f"{year}-"):
+                    months[int(d[5:7]) - 1] += m
+        undated = (e.get("minutes") or 0) - sum((e.get("days") or {}).values())
+        if undated >= 1 and e.get("lastPlayed") and year <= 2026:
+            last = time.localtime(e["lastPlayed"])
+            if last.tm_year == year:
+                months[last.tm_mon - 1] += undated
+        if sum(months) >= 1:
+            out[game_id] = [round(m, 2) for m in months]
     return out
 
 

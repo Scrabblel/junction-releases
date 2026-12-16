@@ -142,6 +142,7 @@ const host = {
   async installUpdate() { return this.inApp ? window.pywebview.api.install_update() : null; },
   // The year recap's achievements (Stats), and saving its card as a picture.
   async yearReview(year) { return this.inApp ? window.pywebview.api.year_review(year) : null; },
+  async playStats() { return this.inApp ? window.pywebview.api.play_stats() : null; },
   async savePicture(rect, name) { return this.inApp ? window.pywebview.api.save_picture(rect, name) : null; },
   // A game asked for from a desktop shortcut or the taskbar while Junction started; and making such a shortcut.
   async takePlay() { return this.inApp ? window.pywebview.api.take_play() : null; },

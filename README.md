@@ -20,7 +20,7 @@ Junction is free and open source, under the GPL-3.0. The code is in this reposit
 - **Several Steam accounts?** Junction knows which account owns each game and switches Steam over for you when you press Play.
 - **Play time and achievements together:** play time from every launcher, and achievements from Steam, GOG, Epic, EA and Ubisoft.
 - **A store that compares prices** across the official stores for your country, in your currency. It shows a year of price history, the lowest price ever, the free games the launchers are giving away, and a wishlist that tells you when a game goes on sale.
-- **Stats** about what you play, with a **year recap** of what you unlocked that you can save as a picture. **Favourites** and your own **collections**, plus **smart collections** that fill themselves (turn them on in Preferences).
+- **Stats** about what you play: your hours this week and this month, genres by month, and a **year recap** of the hours you played and what you unlocked, which you can save as a picture. **Favourites** and your own **collections**, plus **smart collections** that fill themselves (turn them on in Preferences).
 - **Three layouts:** Console (big covers, made for a controller), Classic (your games in a list on the left) and Big screen (full screen, for your TV). Plus a few styles, in light or dark.
 - **Full controller support**, as well as mouse and keyboard.
 
@@ -84,6 +84,7 @@ The Epic, EA and Ubisoft sign-ins work the same unofficial way as Playnite and H
 - **EA app, Rockstar Games and Battle.net:** Junction only sees the games you have installed, not the ones you own but haven't downloaded.
 - **Your full Steam library, achievements and friends need a free Steam API key** (you make it on Steam's site; Junction shows you how). Without one, you see your installed Steam games and the ones Steam remembers.
 - **Achievements** come from Steam, GOG, Epic, EA and Ubisoft. Battle.net, Rockstar and Xbox achievements aren't shown. EA doesn't share pictures or rarity, so EA achievements show a star, and Ubisoft doesn't share rarity.
+- **Hours per year and per week:** Steam's come from Steam Replay and Steam's logs on your PC. The other launchers only keep a total, so for their games Junction counts the days itself while it's open or in the tray (from version 1.1 on).
 - **Play time:** Battle.net only says when you last played. For launchers that don't share play time, Junction counts it itself while it's running (it can sit in the tray for that).
 - **Wishlist:** games you star in Junction stay on your PC; they don't go on your Steam wishlist. Your Steam wishlist shows up if it's public. A game leaves the wishlist once it's in your library.
 - **Switching Steam accounts restarts Steam,** which takes about 15 seconds.

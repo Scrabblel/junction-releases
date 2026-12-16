@@ -32,6 +32,7 @@ function initials(name) {
   return (words.slice(0, 2).map(w => w[0]).join('') || name.slice(0, 2)).toUpperCase();
 }
 function hours(min) {
+  min = Math.round(min || 0);  // counted minutes can have fractions
   if (!min) return null;
   if (min < 60) return `${min} min`;
   const h = min / 60;

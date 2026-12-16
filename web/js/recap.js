@@ -70,7 +70,25 @@ function recapPages(r) {
       <div class="rc-row">${recapCovers(r.played, 10)}</div>
       <p class="rp-sub">Most recently ${esc(r.played.slice().sort((a, b) => b.lastPlayed - a.lastPlayed)[0].name)}.</p>
     </div>`);
-  if (r.top.length) pages.push(() => `
+  const h = recapHours(r);
+  if (h) {
+    const best = h.months.indexOf(Math.max(...h.months)), max = Math.max(...h.months, 1);
+    pages.push(() => `
+      <div class="rp">
+        <p class="rp-kicker">Time played</p>
+        <h2>You played <b data-to="${h.total}" data-suffix=" h">0 h</b></h2>
+        <div class="rc-months">${h.months.map((m, i) => `<span style="--h:${(m / max * 100).toFixed(1)}%; --i:${i}"${i === best ? ' class="best"' : ''} title="${MONTHS[i]}: ${esc(hours(m))}"><i></i><small>${MONTHS[i].slice(0, 1)}</small></span>`).join('')}</div>
+        <p class="rp-sub">You played most in <b>${MONTHS[best]}</b>: ${esc(hours(h.months[best]))}.</p>
+      </div>`);
+    pages.push(() => `
+      <div class="rp">
+        <p class="rp-kicker">The ones you kept coming back to</p>
+        <h2>Your most played</h2>
+        <ol class="rc-top">${h.top.map(([t, m], i) => `<li style="--i:${i}; ${lineVar(t.launcher)}"><span class="rc-n">${i + 1}</span><span class="rc-cover">${coverArt(t)}</span>
+          <span class="rc-name"><b>${esc(t.name)}</b><small>${esc(hours(m))} this year</small></span></li>`).join('')}</ol>
+        <p class="rp-note">${esc(h.note)}</p>
+      </div>`);
+  } else if (r.top.length && !r.pending) pages.push(() => `
     <div class="rp">
       <p class="rp-kicker">The ones you keep coming back to</p>
       <h2>Your most played</h2>
@@ -81,7 +99,7 @@ function recapPages(r) {
   if (r.pending) pages.push(() => `
     <div class="rp">
       <p class="rp-kicker">Achievements</p>
-      <h2>Counting what you unlocked…</h2>
+      <h2>Counting what you played and unlocked…</h2>
       <p class="rp-sub">Junction is asking the launchers. This takes a few seconds the first time.</p>
     </div>`);
   if (v?.unlocked) {
@@ -114,12 +132,28 @@ function recapPages(r) {
   pages.push(() => recapCard(r));
   return pages;
 }
+// Hours played this year (from the app: Steam Replay, Steam's logs, Junction's own timing), per title.
+function recapHours(r) {
+  const v = r.review?.hours;
+  if (!v?.minutes) return null;
+  const per = new Map();
+  for (const [id, m] of Object.entries(v.games)) {
+    const t = findGame(id);
+    if (t && !isHidden(t)) per.set(t, (per.get(t) || 0) + m);
+  }
+  const top = [...per].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const steam = { replay: 'Steam’s hours come from Steam Replay', log: 'Steam’s hours come from Steam’s logs on this PC',
+    both: 'Steam’s hours come from Steam Replay and Steam’s logs on this PC' }[v.steam];
+  const note = `${steam ? `${steam}; other` : 'Other'} launchers’ from Junction, which times them while it’s open or in the tray.`;
+  return { total: Math.round(v.minutes / 60), months: v.months, top, note };
+}
 // The last page: everything on one card, the part that's saved as a picture.
 function recapCard(r) {
   const v = r.review, perLauncher = {};
   for (const t of r.played) for (const l of new Set(t.copies.map(c => c.launcher))) perLauncher[l] = (perLauncher[l] || 0) + 1;
   const launchers = Object.entries(perLauncher).sort((a, b) => b[1] - a[1]);
-  const top = r.top[0], a = top?.art || {};
+  const h = recapHours(r), top = h?.top[0]?.[0] || r.top[0], a = top?.art || {};
+  const topTime = h?.top[0] ? `${hours(h.top[0][1])} this year` : top ? hours(top.playtimeMinutes) : '';
   const stat = (n, label) => `<div class="rk"><b>${esc(String(n))}</b><span>${esc(label)}</span></div>`;
   return `
     <div class="rp rp-card">
@@ -129,12 +163,13 @@ function recapCard(r) {
           <p class="rc-brand">${$('.brand svg')?.outerHTML || ''}<span>Junction</span></p>
           <h2>My ${r.year} in games</h2>
           <div class="rc-stats">
+            ${h ? stat(`${h.total.toLocaleString('en-GB')} h`, 'played') : ''}
             ${stat(r.played.length, r.played.length === 1 ? 'game played' : 'games played')}
             ${v?.unlocked ? stat(v.unlocked.toLocaleString('en-GB'), 'achievements') : ''}
-            ${v?.perfect?.length ? stat(v.perfect.length, 'at 100%') : ''}
+            ${v?.perfect?.length && !h ? stat(v.perfect.length, 'at 100%') : ''}
             ${v?.rarest?.[0] ? stat(`${v.rarest[0].pct}%`, 'rarest unlock') : ''}
           </div>
-          ${top ? `<div class="rc-fav"><span class="rc-cover">${coverArt(top)}</span><span><small>Most played</small><b>${esc(top.name)}</b><small>${esc(hours(top.playtimeMinutes))}</small></span></div>` : ''}
+          ${top ? `<div class="rc-fav"><span class="rc-cover">${coverArt(top)}</span><span><small>Most played</small><b>${esc(top.name)}</b><small>${esc(topTime)}</small></span></div>` : ''}
           <div class="rc-launchers">${launchers.map(([l, c]) => `<i style="${lineVar(l)}; flex: ${c} 1 0"></i>`).join('')}</div>
           <div class="rc-key">${launchers.map(([l, c]) => `<small style="${lineVar(l)}"><i></i>${esc(lib.launchers[l] || l)} · ${c}</small>`).join('')}</div>
         </div>
