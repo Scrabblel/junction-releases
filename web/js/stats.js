@@ -1,0 +1,189 @@
+// ---------- stats ----------
+function renderStats() {
+  const all = titles.filter(t => !isHidden(t));
+  const onSteam = all.filter(t => t.copies.some(c => c.launcher === 'steam'));
+  const minutes = all.reduce((s, t) => s + (t.playtimeMinutes || 0), 0);
+  const best = all.map(t => achievementsOf(t, true)[0]?.[1]).filter(Boolean);  // the games you played, not the ones you looked at
+  const perfect = best.filter(([d, n]) => d === n).length;
+  const perLauncher = {};
+  for (const t of all) for (const l of new Set(t.copies.map(c => c.launcher))) perLauncher[l] = (perLauncher[l] || 0) + 1;
+  const perGenre = {};
+  for (const t of all) if (t.playtimeMinutes) for (const g of t.tags.slice(0, 3)) perGenre[g] = (perGenre[g] || 0) + t.playtimeMinutes;
+  const year = new Date().getFullYear();
+  // Launchers don't share hours per year, so this card lists what you played this year, most recent first.
+  const thisYear = all.filter(t => t.lastPlayed && new Date(t.lastPlayed * 1000).getFullYear() === year).sort((a, b) => b.lastPlayed - a.lastPlayed);
+  // Installed games you haven't played for two months (or ever), biggest first.
+  const idle = all.filter(t => isInstalled(t) && sizeOf(t) >= 1e9 && (!t.lastPlayed || Date.now() / 1000 - t.lastPlayed > 60 * 864e2))
+    .sort((a, b) => sizeOf(b) - sizeOf(a));
+  const idleBytes = idle.reduce((s, t) => s + sizeOf(t), 0);
+  const bars = (rows, fmt) => {
+    const max = Math.max(...rows.map(r => r.v), 1);
+    return `<div class="bars">${rows.map(r => `
+      <${r.id ? `button data-open="${esc(r.id)}"` : 'div'} class="bar-row" style="${r.c || ''}">
+        <span class="bl">${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span><span class="bt"><i style="width:${(r.v / max * 100).toFixed(1)}%"></i></span><span class="bv">${esc(fmt(r.v))}</span>
+      </${r.id ? 'button' : 'div'}>`).join('')}</div>`;
+  };
+  const counting = render.fresh !== false;
+  const kpi = (v, label, suffix = '') => `<div class="kpi"><b data-to="${v}" data-suffix="${esc(suffix)}">${counting ? 0 : v.toLocaleString('en-GB')}${esc(suffix)}</b><span>${esc(label)}</span></div>`;
+  const gameRows = list => list.map(t => ({ label: t.name, v: t.playtimeMinutes, id: t.id, c: lineVar(t.launcher) }));
+  const top = sorted(all.filter(t => t.playtimeMinutes), 'played')[0];
+  $('#main').innerHTML = `
+    <div class="statspage">
+      <div class="backdrop" id="backdrop" aria-hidden="true"></div>
+      <div class="st-inner">
+        <div class="st-head">
+          <h1>Stats</h1>
+          <button class="pill recap-open" id="recap-open">${ICON.star} Your ${recapYear()} in games</button>
+          <p class="note">${host.inApp ? 'Play time from Steam, GOG Galaxy, Ubisoft Connect and (when you sign in) Epic and EA, plus what Junction times itself. Sign in to Ubisoft to keep its numbers up to date.'
+            : 'Steam and GOG Galaxy share play time. The desktop app also reads the other launchers.'}</p>
+        </div>
+        <div class="stats-grid">
+          <div class="kpis">
+            <div>${kpi(Math.round(minutes / 60), 'played', ' h')}${kpi(all.length, 'games')}</div>
+            <div>${kpi(all.filter(isInstalled).length, 'installed')}${kpi(onSteam.filter(t => !t.playtimeMinutes).length, 'never played on Steam')}</div>
+            <div>${kpi(best.reduce((s, [d]) => s + d, 0), 'achievements')}${kpi(perfect, perfect === 1 ? 'game at 100%' : 'games at 100%')}</div>
+          </div>
+          <section class="card"><h2>Most played</h2>${bars(gameRows(sorted(all.filter(t => t.playtimeMinutes), 'played').slice(0, 8)), hours)}</section>
+          <section class="card"><h2>Played in ${year} ${thisYear.length ? `<i>${thisYear.length} ${thisYear.length === 1 ? 'game' : 'games'}</i>` : ''}</h2>
+            ${thisYear.length ? `<div class="bars plain">${thisYear.slice(0, 8).map(t => `
+              <button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bv">${esc(when(t.lastPlayed))}</span></button>`).join('')}</div>`
+              : '<p class="note">Nothing yet this year.</p>'}</section>
+          <section class="card"><h2>Free up space ${idle.length ? `<i>${esc(size(idleBytes))}</i>` : ''}</h2>
+            ${idle.length ? bars(idle.map(t => ({ label: t.name, sub: t.lastPlayed ? `Last played ${whenLower(t.lastPlayed)}` : 'Never played', v: sizeOf(t), id: t.id, c: lineVar(t.launcher) })), size)
+              + '<p class="note">Installed games you haven\'t played in two months. Open one and choose ··· → Uninstall.</p>'
+              : emptyState(null, 'Nothing to clean up', 'You played every installed game in the last two months.')}</section>
+          <section class="card"><h2>Hours by genre</h2>${bars(Object.entries(perGenre).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([g, v]) => ({ label: g, v, c: '--c: var(--signal)' })), hours)}</section>
+          <section class="card"><h2>Games per launcher</h2>${bars(Object.entries(perLauncher).sort((a, b) => b[1] - a[1]).map(([l, v]) => ({ label: lib.launchers[l], v, c: lineVar(l) })), v => String(v))}</section>
+        </div>
+      </div>
+    </div>`;
+  if (top) setBackdrop((top.art || {}).hero || (top.art || {}).header || (top.art || {}).cover || '', true);
+  // Opening Stats: the cards come in one after another, their bars grow and the numbers count up. Drawn again (new
+  // play time came in), it just shows the new numbers.
+  if (render.fresh === false) return;
+  const page = $('#main .statspage');
+  page.querySelectorAll('.stats-grid > *').forEach((c, n) => {
+    c.style.setProperty('--n', n);
+    c.querySelectorAll('.bar-row').forEach((r, i) => r.style.setProperty('--i', i));
+  });
+  page.classList.add('grow');
+  countUp();
+}
+// Numbers count up from 0 when a page with [data-to] opens.
+function countUp(root = '#main') {
+  const els = [...document.querySelectorAll(`${root} [data-to]`)];
+  const show = (el, v) => { el.textContent = Math.round(v).toLocaleString('en-GB') + el.dataset.suffix; };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return els.forEach(el => show(el, +el.dataset.to));
+  const t0 = performance.now(), dur = 900;
+  const step = now => {
+    const p = Math.min(1, Math.max(0, (now - t0) / dur)), e = 1 - (1 - p) ** 3;
+    for (const el of els) if (el.isConnected) show(el, +el.dataset.to * e);
+    if (p < 1 && els.some(el => el.isConnected)) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// ---------- downloads (the desktop app reports what the launchers are downloading) ----------
+let downloads = [];
+const DL_SHOWN = 3;
+let dlAll = false;  // Show all, until Junction closes
+// Counted as Windows, Steam and the Xbox app count (a GB is 1024 MB), so the figures match theirs.
+const size = b => b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : `${Math.round(b / 2 ** 20)} MB`;
+function renderDownloads() {
+  const box = $('#downloads');
+  if (!box) return;
+  const before = box.hidden ? 0 : box.offsetHeight;
+  queueMicrotask(() => { if (box.isConnected && (box.hidden ? 0 : box.offsetHeight) !== before && box.parentElement.classList.contains('home')) sizeIntro(); });
+  box.hidden = !downloads.length;
+  // Drawn again every few seconds: a controller's selection on a download (or on Show all) stays on it.
+  const on = document.activeElement;
+  const had = box.contains(on) && (on.dataset.open ? `[data-open="${CSS.escape(on.dataset.open)}"]`
+    : on.dataset.dlNew ? `[data-dl-new="${CSS.escape(on.dataset.dlNew)}"]` : '[data-dl-more]');
+  // The first few, the ones downloading now before the ones waiting; Show all opens the rest.
+  const list = downloads.map((d, i) => [d, i]).sort(([a, i], [b, j]) => a.paused - b.paused || i - j).map(([d]) => d);
+  const extra = list.length - DL_SHOWN;
+  box.innerHTML = !downloads.length ? '' : `<div class="list-label"><span>Downloads</span><span>${downloads.length}</span></div>` +
+    list.slice(0, dlAll || extra <= 0 ? list.length : DL_SHOWN).map(d => {
+      const pct = d.total ? d.done / d.total * 100 : 0;
+      return `
+      <button class="dl" ${findGame(d.id) ? `data-open="${esc(d.id)}"` : `data-dl-new="${esc(d.id)}"`} style="${lineVar(d.id.split(':')[0])}">
+        <span class="dl-name">${esc(d.name)}</span>
+        <span class="dl-meta">${!d.total ? 'Update waiting' : `${d.paused ? (d.update ? 'Update waiting' : 'Waiting') : `${pct.toFixed(0)}%`} · ${d.done ? `${size(d.done)} of ` : ''}${size(d.total)}`}</span>
+        <span class="bar"><i style="width:${pct.toFixed(1)}%"></i></span>
+      </button>`;
+    }).join('') +
+    (extra > 0 ? `<button class="dl-more" data-dl-more aria-expanded="${dlAll}">${dlAll ? 'Show fewer' : `Show all ${list.length}`}${ICON.chevron}</button>` : '');
+  box.onclick = e => {
+    // A game that's downloading for the first time, and that Junction can't know before it's installed (an Xbox game).
+    const fresh = e.target.closest('[data-dl-new]');
+    if (fresh) {
+      const d = downloads.find(x => x.id === fresh.dataset.dlNew);
+      return d && toast(`${d.name} shows up in your library as soon as it's installed.`);
+    }
+    if (!e.target.closest('[data-dl-more]')) return;
+    dlAll = !dlAll;
+    renderDownloads();
+    box.querySelector('[data-dl-more]')?.focus({ preventScroll: true });
+  };
+  if (had) box.querySelector(had)?.focus({ preventScroll: true });
+}
+async function pollDownloads() {
+  if (!host.inApp) return;
+  try { downloads = (await host.downloads()) || []; } catch { downloads = []; }
+  // A drawing error is reported, but never stops the looking: the next look draws again.
+  try { renderDownloads(); paintUpdates(); } finally { setTimeout(pollDownloads, downloads.length ? 2000 : 8000); }
+}
+
+// ---------- updates: a launcher's update for an installed game, waiting or under way ----------
+const updateOf = t => t.copies.map(c => downloads.find(d => d.update && d.id === c.id)).find(Boolean) || null;
+// The game page's line about it, and an "Update" badge on Library covers; drawn again with every look at downloads.
+function paintUpdates() {
+  const box = $('#upd-note'), t = box && findGame(box.dataset.game);
+  if (box && t) {
+    const d = updateOf(t), html = updateNoteHtml(d);
+    if (box.dataset.was !== html) {
+      const had = box.contains(document.activeElement);
+      box.innerHTML = html;
+      box.dataset.was = html;
+      if (had) box.querySelector('button')?.focus({ preventScroll: true });
+    }
+  }
+  if (state.view.name !== 'library') return;
+  for (const el of document.querySelectorAll('#main .lgrid .tile[data-focus], #main .lrow[data-focus]')) {
+    const t = findGame(el.dataset.focus), d = t && updateOf(t), had = el.querySelector('.upd-flag');
+    if (!d === !had) continue;
+    if (had) { had.remove(); continue; }
+    (el.querySelector('.art') || el.querySelector('.n')).insertAdjacentHTML('beforeend',
+      `<span class="upd-flag" title="${esc(!d.paused ? 'Updating' : d.total ? `Update waiting · ${size(d.total - d.done)}` : 'Update waiting')}">${d.paused ? 'Update' : 'Updating'}</span>`);
+  }
+}
+// Steam says how big an update is; Epic doesn't, and updates a game when it starts (so its button plays it too).
+const updateNoteHtml = d => !d ? ''
+  : d.paused ? `<button class="note-chip upd" data-update="${esc(d.id)}">${ICON.download}Update available · ${d.total ? esc(size(d.total - d.done)) : 'Update and play'}</button>`
+  : `<button class="note-chip upd" data-update="${esc(d.id)}">Updating · ${(d.total ? d.done / d.total * 100 : 0).toFixed(0)}% of ${esc(size(d.total))}</button>`;
+// Steam has no link that starts one game's update: Junction opens its Downloads page, on the account that owns the
+// game, where the waiting update is one click. Xbox games update in the Microsoft Store's Downloads page. The Epic
+// Games Launcher updates a game before it starts it.
+async function updateGame(copyId) {
+  const t = findGame(copyId), g = t?.copies.find(c => c.id === copyId);
+  if (!g) return;
+  if (g.launcher === 'xbox') {
+    const res = await host.updateGame(g, null);
+    if (res && res.prototype) return toast('Preview only: the app opens the Microsoft Store’s Downloads page.', g.launcher);
+    if (res && res.error) return toast(res.error, g.launcher);
+    return toast(updateOf(t)?.paused === false ? `The Microsoft Store’s Downloads page is open: ${g.name} is updating there.`
+      : `The Microsoft Store’s Downloads page is open: update ${g.name} there.`, g.launcher);
+  }
+  if (g.launcher !== 'steam') return play(g, null);
+  const opts = playOptions(t).filter(o => o.copy.id === copyId);
+  const steamId = (opts.find(o => o.steamId && o.steamId === lib.steamSignedIn) || opts[0])?.steamId || null;
+  const res = await host.updateGame(g, steamId);
+  const switchTo = switchNeeded(steamId);
+  if (res && res.prototype) toast(switchTo ? `Preview only: the app restarts Steam on ${accountName(switchTo)}, then opens its Downloads page.`
+    : 'Preview only: the app opens Steam’s Downloads page.', g.launcher);
+  else if (res && res.error) toast(res.error, g.launcher);
+  else if (res && res.picker) toast(pickerSays(steamId, 'Update'), g.launcher);
+  else toast(updateOf(t)?.paused === false ? `Steam’s Downloads page is open: ${g.name} is updating there.`
+    : `Steam’s Downloads page is open: press Update next to ${g.name} there.`, g.launcher);
+}
+

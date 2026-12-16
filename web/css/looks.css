@@ -1,0 +1,181 @@
+/* ---------- styles (Preferences › Style): the same pages in another look ----------
+   Each style sets the colours, fonts and corners above, then a few rules of its own. They're always dark. */
+
+/* Glass: frosted, see-through panels, with the game's art showing through on every page. */
+:root[data-style="glass"] {
+  --ground: #0b0f16; --panel: rgb(16 21 30 / .62); --raised: rgb(255 255 255 / .07); --raised-2: rgb(255 255 255 / .13); --rule: rgb(255 255 255 / .12);
+  --ink: #f6f8fb; --ink-dim: #c6cfdb; --ink-faint: #8f9bad; --signal: #ffc24a;
+  --go: rgb(255 255 255 / .94); --go-deep: rgb(232 237 243 / .94);
+  --font-display: "Figtree", "Segoe UI", system-ui, sans-serif; --font-body: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --radius: 16px; --round: 1.35;
+  --wash-mid: 30%; --wash-end: 72%; --wash-bottom: 45%;
+}
+html[data-style="glass"] :is(.ctx, .dialog, .toast, .pad-hints, .palette, .pop-panel) {
+  background: rgb(20 26 36 / .74); border-color: rgb(255 255 255 / .14); backdrop-filter: blur(26px) saturate(1.4);
+}
+html[data-style="glass"] .scrim { background: rgb(4 6 10 / .45); backdrop-filter: blur(6px); }
+html[data-style="glass"] :is(.btn, .icon-btn, .seg, .pill:not(.primary)) { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .14); backdrop-filter: blur(12px); }
+html[data-style="glass"] :is(.btn, .icon-btn, .pill:not(.primary)):hover { background: rgb(255 255 255 / .18); }
+html[data-style="glass"] .library .backdrop { opacity: .62; }
+/* A frosted pane over the left of the art, where the game's name and buttons sit, and a frosted shelf under the rows. */
+html[data-style="glass"] :is(.home, .gamepage) .backdrop::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; background: rgb(10 14 20 / .18); backdrop-filter: blur(26px) saturate(1.35);
+  -webkit-mask-image: linear-gradient(90deg, #000 0 30%, transparent 56%); mask-image: linear-gradient(90deg, #000 0 30%, transparent 56%);
+}
+html[data-style="glass"] .home .rows {
+  margin-inline: calc(var(--gutter-l) + 4px) var(--gutter-r); padding-top: 18px; padding-bottom: 22px; border-radius: var(--radius);
+  background: rgb(14 19 28 / .4); border: 1px solid rgb(255 255 255 / .1); backdrop-filter: blur(24px) saturate(1.4);
+}
+html[data-style="glass"] .home .rows :is(.tiles, .hrow h2) { padding-left: 22px; scroll-padding-inline: 22px; }
+html[data-style="glass"] .gp-panel { background: rgb(12 16 24 / .55); backdrop-filter: blur(30px) saturate(1.3); border-top: 1px solid rgb(255 255 255 / .1); }
+html[data-style="glass"] .gp-tabs { background: rgb(12 16 24 / .45); }
+html[data-style="glass"] .ach-item { background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .08); }
+html[data-style="glass"] .tile .art { box-shadow: 0 16px 34px -18px rgb(0 0 0 / .8); }
+html[data-style="glass"] .tile:hover .art, html[data-style="glass"] .tile:focus-visible .art {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / .92), 0 0 34px -6px rgb(255 255 255 / .35), 0 18px 34px -14px #000;
+}
+
+/* Monochrome: black, white and grey. Covers are grey until you point at one; thin lines and plain type. */
+:root[data-style="mono"] {
+  --ground: #0b0b0b; --panel: #111111; --raised: #171717; --raised-2: #212121; --rule: #2b2b2b;
+  --ink: #f2f2f2; --ink-dim: #a6a6a6; --ink-faint: #6c6c6c; --signal: #f2f2f2;
+  --go: #f2f2f2; --go-deep: #dcdcdc; --on-go: #0b0b0b; --install: #f2f2f2; --install-deep: #dcdcdc; --on-install: #0b0b0b;
+  --good: #f2f2f2; --cut-bg: #f2f2f2; --cut-ink: #0b0b0b;
+  --line-steam: #8c8c8c; --line-epic: #8c8c8c; --line-gog: #8c8c8c; --line-ubisoft: #8c8c8c; --line-ea: #8c8c8c;
+  --line-battlenet: #8c8c8c; --line-rockstar: #8c8c8c; --line-xbox: #8c8c8c; --line-manual: #8c8c8c;
+  --font-display: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --radius: 2px; --round: .17; --pill: 2px; --title-shadow: none;
+}
+html[data-style="mono"] :is(.tile .art img, .cover img, .backdrop img, .focus .logo, .gp-head .logo, .aicon, .avatar img, .friends-line img) { filter: grayscale(1) contrast(1.04); }
+html[data-style="mono"] :is(.tile:hover, .tile:focus-visible) .art img { filter: none; }
+html[data-style="mono"] .tile .art { transition: outline-color .16s; outline: 1px solid transparent; outline-offset: 4px; }
+html[data-style="mono"] :is(.tile:hover, .tile:focus-visible) .art { transform: none; box-shadow: none; outline-color: var(--ink); }
+html[data-style="mono"] :is(.hrow h2, .ctx-label, .lhead h1 span) { font-family: var(--font-mono); font-weight: 500; }
+html[data-style="mono"] .hrow h2 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-dim); }
+html[data-style="mono"] .pill.primary { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+html[data-style="mono"] .pill.primary:hover { background: var(--ink); color: var(--ground); filter: none; }
+html[data-style="mono"] :is(.focus h1, .lhead h1, h1) { font-weight: 500; letter-spacing: -.01em; }
+
+/* Sharp: cut corners, tall narrow capitals and amber highlights, like a game's own menus. */
+:root[data-style="sharp"] {
+  --ground: #07090d; --panel: #0e1218; --raised: #151a22; --raised-2: #1d232d; --rule: #283040;
+  --ink: #f4f5f7; --ink-dim: #a9b1bd; --ink-faint: #6c7584; --signal: #ffb21d;
+  --go: #ffb21d; --go-deep: #f2a100; --on-go: #140d00;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Segoe UI", sans-serif; --font-body: "Barlow", "Segoe UI", system-ui, sans-serif;
+  --radius: 0px; --round: 0; --pill: 0px;
+  --cut: 10px;
+}
+html[data-style="sharp"] :is(.tile .art, .pill, .btn, .play, .seg, .has-ind > .ind, .gp-tabs button, .dialog, .toast, .pad-hints, .strip-arrow, .back) {
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+html[data-style="sharp"] .tile .art { --cut: 14px; }
+html[data-style="sharp"] :is(.icon-btn, .avatar, button.avatar) { border-radius: 0; }
+html[data-style="sharp"] .tile .art::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--signal); opacity: 0; transition: opacity .12s; pointer-events: none; }
+html[data-style="sharp"] :is(.tile:hover, .tile:focus-visible) .art { box-shadow: none; }
+html[data-style="sharp"] :is(.tile:hover, .tile:focus-visible) .art::after { opacity: 1; }
+html[data-style="sharp"] :is(h1, h2, .nav button, .pill, .btn, .play, .gp-tabs button, .seg button, .lhead h1) { text-transform: uppercase; letter-spacing: .05em; }
+html[data-style="sharp"] :is(.focus h1, .lhead h1, h1) { font-weight: 700; letter-spacing: .01em; }
+html[data-style="sharp"] h2 { font-weight: 600; }
+html[data-style="sharp"] .has-ind > .ind { background: var(--signal); }
+html[data-style="sharp"] :is(.nav.has-ind button[aria-current="page"], .gp-tabs.has-ind button[aria-selected="true"], .lhead .seg.has-ind button[aria-pressed="true"]) { color: var(--on-go); }
+html[data-style="sharp"] .pill.primary { background: var(--go); color: var(--on-go); }
+/* Uninstall and Stop are red: they remove or end something. */
+.ctx button.danger, .pill#uninstall, .link-btn#uninstall { color: var(--danger); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
+.btn.danger:hover { filter: brightness(1.08); background: var(--danger); }
+/* A game Junction started: Starting…, then Playing (press it to switch to the game), with a cross that closes it.
+   Pointing at the cross turns the whole button red and it says Stop. */
+.run-group { display: inline-flex; align-items: stretch; gap: 2px; vertical-align: middle; }
+html .run-group > .pill.running { background: var(--good); color: #052414; border-color: var(--good); border-top-right-radius: calc(4px * var(--round)); border-bottom-right-radius: calc(4px * var(--round)); }
+html .run-group > .pill.stop-x { display: grid; place-items: center; padding: 0 14px; min-width: 0; background: var(--good); color: #052414; border-color: var(--good);
+  border-top-left-radius: calc(4px * var(--round)); border-bottom-left-radius: calc(4px * var(--round)); }
+.pill.stop-x svg { width: 16px; height: 16px; }
+html .run-group:has(.stop-x:hover) > .pill, html .run-group:has(.stop-x:focus-visible) > .pill { background: var(--danger); border-color: var(--danger); color: #fff; }
+.pill.running .lbl-stop, .run-group:has(.stop-x:hover) .pill.running .lbl, .run-group:has(.stop-x:focus-visible) .pill.running .lbl { display: none; }
+.run-group:has(.stop-x:hover) .pill.running .lbl-stop, .run-group:has(.stop-x:focus-visible) .pill.running .lbl-stop { display: inline; }
+.pill.running .run-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
+.run-group:has(.stop-x:hover) .run-dot, .run-group:has(.stop-x:focus-visible) .run-dot { animation: none; }
+.run-group.stopping { opacity: .7; pointer-events: none; }
+html[data-style="sharp"] .run-group > .pill { clip-path: none; }
+@media (prefers-reduced-motion: reduce) { .pill.running .run-dot { animation: none; } }
+/* The controller's keyboard: A on a search box opens it at the bottom of the screen, above the button hints.
+   On top: what you typed and up to four names to fill in; then the keys; Search finishes. */
+.vkb { position: fixed; z-index: 60; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; width: min(820px, calc(100vw - 32px));
+  display: grid; gap: 6px; padding: 12px; border-radius: calc(16px * var(--round)); background: var(--panel); border: 1px solid var(--rule); box-shadow: 0 30px 70px -24px rgb(0 0 0 / .8); }
+.vkb-text { display: flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: calc(10px * var(--round)); background: var(--raised);
+  font-size: 17px; color: var(--ink); overflow: hidden; white-space: nowrap; }
+.vkb-text span { overflow: hidden; text-overflow: ellipsis; }
+.vkb-text b { font-weight: 400; color: var(--ink-faint); }
+.vkb-text::after { content: ""; flex: none; width: 2px; height: 20px; margin-left: 1px; background: var(--signal); animation: blink 1s steps(1) infinite; }
+.vkb-text:has(b)::after { order: -1; margin: 0 1px 0 0; }
+@keyframes blink { 50% { opacity: 0; } }
+.vkb-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
+.vkb-sugg { display: flex; gap: 6px; min-height: 34px; overflow: hidden; }
+.vkb-sugg:empty::before { content: attr(data-empty); align-self: center; padding-left: 4px; font-size: 13px; color: var(--ink-faint); }
+.vkb .vkb-sugg button { flex: 0 1 auto; height: 34px; padding: 0 14px; min-width: 0; border-radius: var(--pill); font: 600 14px/1 var(--font-body);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.vkb button { height: 42px; padding: 0; border-radius: calc(8px * var(--round)); border: 1px solid var(--rule); background: var(--raised); color: var(--ink);
+  font: 600 18px/1 var(--font-body); display: grid; place-items: center; transition: transform .08s ease, background .08s ease; }
+.vkb button.vk-wide { grid-column: span 2; font-size: 14px; }
+.vkb button.space { grid-column: span 5; font-size: 14px; }
+.vkb button:hover { background: var(--raised-2); }
+.vkb button:focus-visible { outline: 3px solid var(--signal); outline-offset: 1px; background: var(--raised-2); }
+.vkb button.hit { transform: scale(.93); background: color-mix(in srgb, var(--signal) 35%, var(--raised-2)); }
+.vkb button.on { background: var(--signal); border-color: var(--signal); color: #1a1205; }
+.vkb button.go { background: var(--go); border-color: var(--go); color: var(--on-go); }
+.vkb-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 2px; font-size: 12.5px; color: var(--ink-dim); }
+.vkb-foot kbd { margin-right: 6px; }
+body:has(#vkb) .pad-hints { display: none; }
+/* Room above the keyboard: the search palette and its results stay in view while you type. */
+body:has(#vkb) .scrim.top { align-items: start; padding-bottom: calc(var(--vkb-h, 360px) + 24px); }
+body:has(#vkb) .palette { max-height: calc(100vh - var(--vkb-h, 360px) - 60px); }
+body:has(#vkb) :is(#main, #cl-page, .cl-list) { scroll-padding-bottom: calc(var(--vkb-h, 360px) + 20px); }
+/* Short windows: smaller keys, so the results above stay in view. */
+@media (max-height: 720px) {
+  .vkb { gap: 4px; padding: 9px; bottom: 8px; }
+  .vkb button { height: 33px; font-size: 16px; }
+  .vkb-text { min-height: 30px; font-size: 15px; }
+  .vkb-sugg, .vkb .vkb-sugg button { min-height: 28px; height: 28px; }
+  .vkb-foot { margin-top: 0; font-size: 11px; }
+}
+html[data-style="glass"] .vkb { background: rgb(16 21 30 / .94); backdrop-filter: blur(24px) saturate(1.3); }
+html[data-style="glass"][data-theme="light"] .vkb { background: rgb(255 255 255 / .94); }
+@media (prefers-reduced-motion: reduce) { .vkb-text::after { animation: none; } .vkb button { transition: none; } }
+/* With a controller, the search palette's first result is only chosen once you move down into the results. */
+html.pad-input .palette:not(.moved) .pal-item[aria-selected="true"]:not(:hover) { background: none; }
+/* While a controller is in use, the mouse is put away: the pointer hides, and whatever slides under it as the page
+   moves doesn't light up or take the selection. Moving the mouse brings it back. */
+html.pad-input { cursor: none; }
+html.pad-input body, html.pad-input body * { pointer-events: none !important; }
+/* Filter buttons that pick one thing (genre, sort, price...): the same button and list as Launchers, with a round
+   mark for "one of these". Long lists scroll inside. */
+.pop-panel.pick { max-height: min(60vh, 440px); overflow-y: auto; overscroll-behavior: contain; }
+.pop-opt.one i { border-radius: 50%; }
+.pop-label { padding: 8px 10px 2px; font-size: 12px; color: var(--ink-faint); }
+.fsel.toggle[aria-pressed="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+.row-sort { display: inline-block; margin-left: 4px; padding: 0; border: 0; background: none; font: 500 13px var(--font-body); letter-spacing: 0; }
+.ach-head .pop + .seg { margin-left: 12px; }
+.ach-head .pop { margin-left: auto; }
+/* Store → Browse all: the Library's title row and filter bar, and cards like its covers (no boxes). */
+.browse-page { display: grid; gap: 18px; align-content: start; }
+.browse-page .lhead .note { margin: 0 0 0 auto; }
+.browse-page .fbar { margin-top: -6px; }
+.app[data-view="browse"] .fbar { background: transparent; backdrop-filter: none; border-bottom-color: transparent; transition: background-color .2s ease, border-color .2s ease; }
+.app.fbar-stuck[data-view="browse"] .fbar { background: color-mix(in srgb, var(--ground) 86%, transparent); backdrop-filter: blur(14px); border-bottom-color: var(--rule); }
+.browse-page .results { display: grid; gap: 20px; }
+.browse-page .deal-grid { gap: 26px 18px; }
+.deal { background: none; border: 0; border-radius: 0; overflow: visible; transition: none; }
+.deal .img { border-radius: calc(12px * var(--round)); transition: transform .16s ease, box-shadow .16s ease; }
+.deal:hover, .deal:focus-visible { translate: none; box-shadow: none; outline: none; }
+.deal:hover .img, .deal:focus-visible .img { transform: scale(1.03); box-shadow: 0 0 0 3px var(--ink), 0 14px 30px -12px #000; }
+.deal .body { padding: 10px 2px 2px; gap: 6px; }
+.deal:hover .t, .deal:focus-visible .t { color: var(--ink); }
+.flag { font: 600 11.5px/1 var(--font-body); letter-spacing: 0; text-transform: none; }
+/* Stats: the big numbers sit in the cards' columns, two above each card. */
+.statspage .stats-grid > .kpis { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 18px; margin-bottom: 10px; }
+.statspage .kpis > div { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-inline: 18px; }
+.bars.plain .bar-row { grid-template-columns: minmax(0, 1fr) auto; }
+.bars.plain .bv { color: var(--ink-faint); }
+/* A game's achievements use the page's width: three columns on a wide window instead of two and empty space. */
+.gp-panel .ach-full { max-width: 1480px; }

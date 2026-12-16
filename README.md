@@ -20,7 +20,7 @@ Junction is free and open source, under the GPL-3.0. The code is in this reposit
 - **Several Steam accounts?** Junction knows which account owns each game and switches Steam over for you when you press Play.
 - **Play time and achievements together:** play time from every launcher, and achievements from Steam, GOG, Epic, EA and Ubisoft.
 - **A store that compares prices** across the official stores for your country, in your currency. It shows a year of price history, the lowest price ever, the free games the launchers are giving away, and a wishlist that tells you when a game goes on sale.
-- **Stats** about what you play, **favourites** and your own **collections**.
+- **Stats** about what you play, with a **year recap** of what you unlocked that you can save as a picture. **Favourites** and your own **collections**, plus **smart collections** that fill themselves (turn them on in Preferences).
 - **Three layouts:** Console (big covers, made for a controller), Classic (your games in a list on the left) and Big screen (full screen, for your TV). Plus a few styles, in light or dark.
 - **Full controller support**, as well as mouse and keyboard.
 
@@ -50,9 +50,11 @@ That's it: your games are ready to play. You can change all of this later under 
 - **Open a game** for its page: Play or Install, play time, achievements, news, screenshots and details. When you own a game on more than one launcher, you choose which copy to start.
 - **Your profile picture (top right)** holds everything else:
   - **Accounts and keys:** your Steam accounts and keys, and *Play time from launchers*. Sign in to Epic, EA or Ubisoft there to see the play time (and the achievements) those launchers keep.
-  - **Preferences:** the look (layout, style and theme), the country for prices, starting with Windows, and **Skip Steam's account picker**.
+  - **Preferences:** the look (layout, style and theme), trailers, smart collections, the country for prices, whether the **Xbox button** brings Junction up, starting with Windows, and **Skip Steam's account picker**.
   - **Rescan launchers**, after you install a new launcher or game.
   - **Help:** check for updates, **Report a problem** and **Suggest something**.
+- **Pick several games** in the Library with Ctrl or Shift and click, to put them in a collection, favourite them or hide them at once.
+- **Start a game from outside Junction:** right-click Junction on the taskbar for the games you played last, or make a desktop shortcut from a game's ··· menu.
 - **Add a game by hand** (in the Library) for anything Junction doesn't find, like a game you installed without a launcher: click **Browse…** and pick the game's program (.exe). Windows asks once, before it first starts, whether that program may run.
 - **Closing the window** can keep Junction in the tray (you choose in the setup). That way it can count play time for launchers that don't keep it themselves. **Start with Windows** (in Preferences) opens Junction when you sign in; turn on **Start in the tray** to keep it out of the way until you need it.
 
@@ -69,6 +71,7 @@ That's it: your games are ready to play. You can change all of this later under 
 | Jump to the next or previous row | | RT / LT |
 | Full screen | F11 | |
 | Menu for a game | Right-click, or the menu key | X |
+| Bring Junction up | | Xbox button |
 
 ## Your privacy
 
@@ -137,7 +140,7 @@ If `JUNCTION_ITAD_KEY` is set (or `itadApiKey` is in `local_settings.json`), the
 
 ### How it fits together
 
-Junction is a [pywebview](https://pywebview.flowrl.com/) window. The whole interface is one page, `web/index.html`, and it talks to Python through `window.pywebview.api` (the `Api` class in `junction/app.py`).
+Junction is a [pywebview](https://pywebview.flowrl.com/) window. The whole interface is one page, `web/index.html`, with its styles in `web/css` and its code in `web/js`. It talks to Python through `window.pywebview.api` (the `Api` class in `junction/app.py`).
 
 | Where | What |
 |---|---|
@@ -150,7 +153,10 @@ Junction is a [pywebview](https://pywebview.flowrl.com/) window. The whole inter
 | `junction/live_store.py`, `stores.py` | Store prices, price history, free games and wishlists |
 | `junction/running.py`, `playtime.py` | Which game is running, and play time for games no launcher counts |
 | `junction/pad.py`, `titlebar.py`, `tray.py`, `startup.py`, `updates.py` | Controller input, the window's title bar, the tray icon, starting with Windows, updates |
-| `web/index.html` | The interface: every page, layout and style |
+| `junction/recap.py`, `shortcuts.py` | The year recap (what you unlocked, and saving its card as a picture); desktop shortcuts and the taskbar's jump list |
+| `web/index.html` | The interface's page, which loads the files below in order |
+| `web/css/` | Styles: `base` and `console` for every layout, `features` (transitions, the launch screen, the recap), then `narrow` (small windows), `classic`, `big` (Big screen) and `looks` (Preferences › Style) |
+| `web/js/` | The page's code, one file per part: `host` (the bridge to Python), `home`, `library`, `game`, `store`, `settings`, `events` and so on; `start` runs last |
 | `tools/` | The build script, and the exports that feed the page when it runs outside the app |
 | `installer/`, `Junction.iss`, `Junction.spec` | The installer's art and settings, and the PyInstaller settings |
 | `design/` | Earlier style experiments |

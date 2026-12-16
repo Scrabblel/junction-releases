@@ -1,0 +1,180 @@
+/* ---------- opening a game: the cover that grows into the page (motion.js) ---------- */
+.zoom-ghost { position: fixed; z-index: 45; object-fit: cover; pointer-events: none; box-shadow: 0 24px 60px -20px #000; }
+
+/* ---------- starting a game: its art fills the screen until the game is up ---------- */
+.launch { position: fixed; inset: 0; z-index: 35; display: grid; align-items: end; overflow: hidden; background: var(--ground); cursor: default;
+  animation: launch-in .45s cubic-bezier(.2, .7, .2, 1) both; }
+.launch.out { animation: launch-out .4s ease both; }
+@keyframes launch-in { from { opacity: 0; } }
+@keyframes launch-out { to { opacity: 0; } }
+.launch-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%;
+  animation: launch-drift 14s ease-out both; }
+.launch-art.soft { filter: blur(40px) saturate(1.2); scale: 1.2; }
+@keyframes launch-drift { from { scale: 1.08; } to { scale: 1; } }
+.launch::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(0deg, var(--ground) 0%, color-mix(in srgb, var(--ground) 70%, transparent) 30%, transparent 70%),
+              linear-gradient(90deg, color-mix(in srgb, var(--ground) 70%, transparent), transparent 60%); }
+.launch-body { position: relative; z-index: 1; display: grid; gap: 16px; justify-items: start; padding: 0 var(--gutter-r) 9vh calc(var(--gutter-l) + 16px); max-width: 640px; }
+.launch-body .logo { max-width: min(420px, 80vw); max-height: 170px; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 6px 24px rgb(0 0 0 / .5)); }
+.launch-body h1 { font: 800 clamp(36px, 5vw, 60px)/1.02 var(--font-display); letter-spacing: -.02em; text-wrap: balance; }
+.launch-says { display: flex; align-items: center; gap: 10px; font: 600 18px/1.2 var(--font-body); }
+.launch-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--signal)); animation: pulse .9s ease-in-out infinite; }
+.launch.up .launch-dot { animation: none; background: var(--ok, #3ecf8e); }
+.launch-bar { width: min(340px, 70vw); height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
+.launch-bar i { display: block; width: 35%; height: 100%; border-radius: inherit; background: var(--c, var(--signal)); animation: launch-scan 1.4s cubic-bezier(.4, 0, .2, 1) infinite; }
+.launch.up .launch-bar i { width: 100%; animation: none; transition: width .3s; }
+@keyframes launch-scan { from { translate: -100% 0; } to { translate: 290% 0; } }
+.launch-hint { font-size: 13px; color: var(--ink-faint); }
+html[data-style="mono"] .launch-art { filter: grayscale(1); }
+
+/* ---------- trailers behind Home's and the Store's focused game ---------- */
+.backdrop video.trailer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; opacity: 0; transition: opacity .8s ease; }
+.backdrop video.trailer.in { opacity: .85; }
+.home .backdrop video.trailer { -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent); mask-image: linear-gradient(180deg, #000 60%, transparent); }
+.bighome .backdrop video.trailer { filter: blur(6px) saturate(1.1); scale: 1.04; }
+.bighome .backdrop video.trailer.in { opacity: .7; }
+html[data-style="mono"] .backdrop video.trailer { filter: grayscale(1); }
+
+/* ---------- Stats: cards come in one after another and their bars grow ---------- */
+.statspage.grow .stats-grid > * { animation: card-rise .55s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--n, 0) * 55ms); }
+.statspage.grow .bar-row .bt i { transform-origin: left center; animation: bar-grow 1s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--n, 0) * 55ms + var(--i, 0) * 40ms + 120ms); }
+.statspage.grow .bars.plain .bar-row { animation: card-rise .45s ease backwards; animation-delay: calc(var(--n, 0) * 55ms + var(--i, 0) * 35ms + 120ms); }
+@keyframes card-rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes bar-grow { from { scale: 0 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .launch, .launch-art, .launch-bar i, .launch-dot { animation: none; }
+  .statspage.grow *, .statspage.grow .stats-grid > * { animation: none !important; }
+}
+
+/* ---------- after playing: how long, and what you unlocked ---------- */
+.session { position: fixed; z-index: 31; right: 22px; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 14px; align-items: center;
+  width: min(420px, calc(100vw - 44px)); box-sizing: border-box; padding: 12px; background: var(--raised-2); border: 1px solid var(--rule); border-left: 4px solid var(--c, var(--signal));
+  border-radius: var(--radius); box-shadow: 0 20px 50px -16px #000; animation: session-in .5s cubic-bezier(.2, .7, .2, 1) both; }
+.session.out { animation: session-out .35s ease both; }
+@keyframes session-in { from { opacity: 0; translate: 0 18px; } }
+@keyframes session-out { to { opacity: 0; translate: 0 10px; } }
+.session .s-art { width: 64px; aspect-ratio: 2 / 3; border-radius: calc(var(--radius) * .6); overflow: hidden; background: var(--raised); grid-row: span 2; }
+.session .s-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.session .s-art .fallback-art { width: 100%; height: 100%; display: grid; place-items: center; font-size: 11px; }
+.session .s-art .fallback-art .t { display: none; }
+.session .s-text { display: grid; gap: 3px; min-width: 0; }
+.session .s-text small { font-size: 12px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+.session .s-text b { font: 700 17px/1.2 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session .s-text > span { font-size: 14px; color: var(--ink-dim); }
+.session .s-bar { height: 4px; margin-top: 5px; border-radius: 4px; background: var(--raised); overflow: hidden; }
+.session .s-bar i { display: block; height: 100%; background: var(--c, var(--signal)); }
+.session .s-btns { grid-column: 2; display: flex; gap: 8px; justify-content: flex-end; }
+.session .s-btns:not(:has([data-s-open])) { display: contents; }
+.session .s-text { padding-right: 34px; }
+.session .s-close { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; }
+.session .s-close svg { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: reduce) { .session, .session.out { animation: none; } }
+
+/* ---------- your year in games ---------- */
+.st-head { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 18px; }
+.st-head .note { grid-column: 1 / -1; }
+.st-head .recap-open { justify-self: start; margin-bottom: 6px; }
+.st-head .recap-open svg { width: 15px; height: 15px; color: var(--signal); }
+.recap-scrim { background: rgb(4 6 9 / .82); backdrop-filter: blur(6px); }
+.recap { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; width: min(1060px, 94vw); height: min(700px, 88vh); box-sizing: border-box;
+  border-radius: calc(22px * var(--round)); overflow: hidden; border: 1px solid var(--rule);
+  background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--signal) 22%, transparent), transparent 55%),
+              radial-gradient(90% 80% at 0% 100%, color-mix(in srgb, var(--line-steam) 18%, transparent), transparent 60%), var(--panel);
+  box-shadow: 0 40px 120px -30px #000; }
+.recap-page { position: relative; min-height: 0; overflow: hidden; }
+.recap-nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 22px 18px; }
+.recap-nav .pill:disabled { opacity: .35; }
+.recap-dots { display: flex; gap: 6px; }
+.recap-dots i { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 25%, transparent); transition: width .3s, background .3s; }
+.recap-dots i.on { width: 22px; border-radius: 4px; background: var(--ink); }
+.rp { position: relative; height: 100%; box-sizing: border-box; display: grid; align-content: center; gap: 16px; padding: 40px clamp(28px, 6vw, 72px); }
+.rp h2 { font: 800 clamp(34px, 5vw, 58px)/1.04 var(--font-display); letter-spacing: -.025em; margin: 0; text-wrap: balance; }
+.rp h2 b { color: var(--signal); font-variant-numeric: tabular-nums; }
+.rp-kicker { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-faint); margin: 0; }
+.rp-sub { font-size: 17px; color: var(--ink-dim); max-width: 640px; margin: 0; }
+.rp-sub b { color: var(--ink); }
+.rp-note { font-size: 13px; color: var(--ink-faint); max-width: 620px; margin: 0; }
+.rc-cover { display: block; aspect-ratio: 2 / 3; border-radius: calc(8px * var(--round)); overflow: hidden; background: var(--raised); box-shadow: 0 12px 30px -12px #000; }
+.rc-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rc-cover .fallback-art { width: 100%; height: 100%; display: grid; place-items: center; text-align: center; font-size: 12px; padding: 6px; box-sizing: border-box; }
+.rc-cover .fallback-art .icon { width: 40%; }
+/* The first page: a wall of this year's covers, tilted, behind the title. */
+.rp-intro { align-content: end; padding-bottom: 56px; }
+.rc-wall { position: absolute; inset: -12% -8% 20% 30%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; rotate: -8deg; opacity: .55;
+  -webkit-mask-image: linear-gradient(200deg, #000 30%, transparent 85%); mask-image: linear-gradient(200deg, #000 30%, transparent 85%); }
+.rc-wall .rc-cover { animation: rc-pop .7s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i) * 45ms); }
+.rp-intro h2 { font-size: clamp(44px, 7vw, 86px); position: relative; }
+.rp-intro h2 b { display: block; font-size: 1.5em; line-height: .9; background: linear-gradient(90deg, var(--line-steam), var(--line-gog), var(--line-ea), var(--signal));
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rp-intro :is(.rp-kicker, .rp-sub) { position: relative; }
+@keyframes rc-pop { from { opacity: 0; scale: .85; translate: 0 20px; } }
+.rc-row { display: grid; grid-template-columns: repeat(10, minmax(0, 92px)); gap: 10px; }
+.rc-row .rc-cover { animation: rc-pop .55s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i) * 50ms + 150ms); }
+.rc-top { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-width: 620px; }
+.rc-top li { display: grid; grid-template-columns: 28px 44px minmax(0, 1fr); gap: 14px; align-items: center; animation: card-rise .5s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i) * 70ms + 100ms); }
+.rc-top .rc-n { font: 800 22px/1 var(--font-display); color: var(--c); text-align: right; }
+.rc-top .rc-name { display: grid; gap: 2px; min-width: 0; }
+.rc-top .rc-name b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-top .rc-name small { color: var(--ink-faint); font-size: 13.5px; }
+.rc-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; align-items: end; height: 190px; max-width: 720px; }
+.rc-months span { display: grid; grid-template-rows: 1fr auto; gap: 6px; height: 100%; text-align: center; }
+.rc-months i { align-self: end; height: max(4px, var(--h)); border-radius: 6px 6px 3px 3px; background: color-mix(in srgb, var(--ink) 22%, transparent);
+  transform-origin: bottom; animation: rc-rise .8s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i) * 45ms + 150ms); }
+.rc-months .best i { background: var(--signal); }
+.rc-months small { font-size: 12px; color: var(--ink-faint); }
+@keyframes rc-rise { from { scale: 1 0; } }
+.rc-rare { display: flex; align-items: center; gap: 18px; }
+.rc-rare img { width: 88px; height: 88px; border-radius: calc(12px * var(--round)); box-shadow: 0 0 0 2px var(--signal), 0 18px 50px -10px color-mix(in srgb, var(--signal) 60%, transparent);
+  animation: rc-pop .7s cubic-bezier(.2, .7, .2, 1) backwards; }
+.rc-rare span { display: grid; gap: 4px; }
+.rc-rare b { font-size: 22px; }
+.rc-rare small { color: var(--ink-dim); font-size: 14px; }
+.rc-also { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; color: var(--ink-dim); font-size: 14.5px; }
+.rc-also small { color: var(--ink-faint); margin-left: 6px; }
+/* The card you can save. */
+.rp-card { justify-items: center; gap: 14px; padding-block: 22px 8px; }
+.rc-card { position: relative; width: min(560px, 100%); aspect-ratio: 4 / 5; max-height: calc(100% - 52px); border-radius: calc(20px * var(--round)); overflow: hidden;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--signal) 26%, var(--ground)), var(--ground) 60%); border: 1px solid var(--rule);
+  animation: rc-pop .6s cubic-bezier(.2, .7, .2, 1) backwards; }
+.rc-card .rc-bg { position: absolute; inset: 0 0 auto 0; width: 100%; height: 55%; object-fit: cover; opacity: .55;
+  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent); mask-image: linear-gradient(180deg, #000 30%, transparent); }
+.rc-card-in { position: relative; height: 100%; box-sizing: border-box; display: grid; align-content: end; gap: 18px; padding: 26px; }
+.rc-brand { position: absolute; top: 22px; left: 26px; display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; }
+.rc-brand svg { width: 16px; height: 24px; }
+.rc-card h2 { font-size: 34px; }
+.rc-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.rk { display: grid; gap: 2px; }
+.rk b { font: 800 30px/1 var(--font-display); letter-spacing: -.02em; }
+.rk span { font-size: 13px; color: var(--ink-dim); }
+.rc-fav { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px; border-radius: calc(12px * var(--round)); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.rc-fav > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.rc-fav b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-fav small { font-size: 12px; color: var(--ink-faint); }
+.rc-launchers { display: flex; gap: 4px; }
+.rc-launchers i { display: block; height: 6px; min-width: 6px; border-radius: 3px; background: var(--c); }
+.rc-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 9px; }
+.rc-key small { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-faint); white-space: nowrap; }
+.rc-key i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+html[data-layout="big"] .recap { width: min(1180px, 94vw); }
+@media (prefers-reduced-motion: reduce) { .recap * { animation: none !important; } }
+
+/* ---------- several games picked in the Library ---------- */
+.lbody .tile.picked .art { outline: 3px solid var(--signal); outline-offset: 2px; }
+.lbody .tile.picked .art::after, .lbody .lrow.picked .thumb::after { content: ""; position: absolute; z-index: 3; top: 8px; left: 8px; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--signal) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .5); }
+#cl-list .cl-row.picked, #cl-list .cl-row.picked:hover { background: color-mix(in srgb, var(--signal) 22%, transparent); box-shadow: inset 3px 0 var(--signal); }
+.lbody .lrow.picked { background: color-mix(in srgb, var(--signal) 14%, transparent); }
+.lbody .lrow.picked .thumb { position: relative; }
+.lbody .lrow.picked .thumb::after { top: 50%; left: 50%; translate: -50% -50%; width: 20px; height: 20px; background-size: 13px; }
+.pickbar { position: fixed; z-index: 25; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; display: flex; align-items: center; gap: 8px;
+  max-width: calc(100vw - 32px); box-sizing: border-box; padding: 8px 10px 8px 18px; border-radius: var(--pill); background: var(--raised-2); border: 1px solid var(--rule);
+  box-shadow: 0 18px 50px -14px #000; animation: session-in .35s cubic-bezier(.2, .7, .2, 1) both; white-space: nowrap; }
+.pickbar > b { margin-right: 6px; }
+.pickbar .pill svg { width: 15px; height: 15px; }
+.pickbar .pk-gap { width: 6px; }
+.pickbar kbd { font: 600 11px/1 var(--font-body); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--rule); color: var(--ink-faint); margin-left: 4px; }
+html.pad-input .pickbar kbd { display: none; }
+
+.rc-card.shooting { border-radius: 0; box-shadow: none; transition: none; }

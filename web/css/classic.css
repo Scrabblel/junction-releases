@@ -1,0 +1,58 @@
+/* ---------- Classic layout (Preferences › Layout): your games in a list on the left, the chosen game on the right ----------
+   Both sides scroll on their own under a solid top bar, on Home, Library and game pages. */
+html[data-layout="classic"] .app:is([data-view="home"], [data-view="library"], [data-view="game"]) .main { grid-row: 2; overflow: hidden; }
+html[data-layout="classic"] .app:is([data-view="home"], [data-view="library"], [data-view="game"]) .topbar { background: var(--panel); border-bottom: 1px solid var(--rule); }
+.classic { position: relative; height: 100%; display: grid; grid-template-columns: minmax(250px, 310px) minmax(0, 1fr); }
+.classic .backdrop { position: fixed; inset: 0; height: auto; opacity: .3; }
+.classic .backdrop img { filter: blur(44px) saturate(1.2); scale: 1.25; }
+.cl-side { position: relative; z-index: 1; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px;
+  padding: 16px 8px 0 calc(var(--gutter-l) + 4px); border-right: 1px solid var(--rule); background: color-mix(in srgb, var(--panel) 82%, transparent); }
+.cl-search { position: relative; display: block; margin-right: 8px; }
+.cl-search svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--ink-faint); pointer-events: none; }
+.cl-search input { width: 100%; box-sizing: border-box; height: 38px; padding: 0 12px 0 36px; border-radius: var(--pill); border: 1px solid var(--rule); background: var(--raised); color: var(--ink); font-size: 14px; }
+.cl-search input::placeholder { color: var(--ink-faint); }
+.cl-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.cl-chips button { padding: 5px 12px; border-radius: var(--pill); border: 1px solid var(--rule); background: none; color: var(--ink-dim); font-size: 13px; font-weight: 600; }
+.cl-chips button:hover { color: var(--ink); border-color: var(--ink-faint); }
+.cl-chips button[aria-pressed="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+.cl-list { min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1px; padding: 0 6px 28px 0; scrollbar-width: thin; scrollbar-color: var(--raised-2) transparent; }
+.cl-label { margin: 12px 10px 4px; font: 600 11px/1 var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-faint); }
+.cl-label:first-child { margin-top: 2px; }
+.cl-empty { margin: 16px 10px; color: var(--ink-faint); font-size: 14px; }
+.cl-row { min-width: 0; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px 0 10px; border: 0; border-radius: calc(6px * var(--round)); background: none;
+  color: var(--ink-dim); font-size: 14px; text-align: left; content-visibility: auto; contain-intrinsic-size: auto 34px; }
+.cl-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-row .h { flex: none; font-size: 12px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.cl-row .lg { flex: none; display: flex; gap: 5px; color: var(--ink-faint); }
+.cl-row .lg span { display: grid; }
+.cl-row .lg svg { width: 14px; height: 14px; }
+.cl-row.off .nm { color: var(--ink-faint); }
+.cl-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.cl-row:hover .lg, .cl-row[aria-current] .lg { color: var(--ink-dim); }
+.cl-row[aria-current] { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); font-weight: 600; }
+.cl-row[aria-current] .nm { color: var(--ink); }
+.cl-row:focus-visible { outline: 2px solid var(--signal); outline-offset: -2px; }
+.cl-page { position: relative; z-index: 1; min-width: 0; overflow-y: auto; display: grid; align-content: start; gap: 16px; padding: 18px var(--gutter-r) 0 26px; scrollbar-width: thin; scrollbar-color: var(--raised-2) transparent; }
+.cl-page > .back { justify-self: start; padding: 8px 16px 8px 12px; font-size: 14px; }
+.cl-banner { position: relative; min-height: clamp(190px, 30vh, 320px); box-sizing: border-box; border-radius: var(--radius); overflow: hidden; display: flex; align-items: flex-end;
+  padding: 22px 26px; background: var(--raised) center / cover no-repeat; }
+.cl-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgb(0 0 0 / .55), transparent 62%); }
+.cl-banner > * { position: relative; z-index: 1; }
+.cl-banner .logo { max-width: min(340px, 70%); max-height: 120px; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 4px 18px rgb(0 0 0 / .5)); }
+.cl-banner h1 { margin: 0; font: 800 clamp(28px, 3.4vw, 46px)/1.04 var(--font-display); letter-spacing: -.02em; color: var(--on-image); text-wrap: balance; text-shadow: var(--title-shadow); }
+.cl-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cl-actions .meta { margin: 0 0 0 4px; display: flex; gap: 8px; align-items: center; }
+.cl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.cl-stat { display: grid; gap: 5px; padding: 13px 15px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--rule); }
+.cl-stat span { font: 600 11px/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-faint); }
+.cl-stat b { font: 700 21px/1.1 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.cl-page > .note-chip { justify-self: start; }
+.cl-page > .note { margin: 0; color: var(--ink-dim); font-size: 14px; }
+/* A logo that's mostly dark gets a soft light halo on the dark page, a mostly white one a shadow on the light page
+   (toneLogo() measures them), so they don't vanish into the background behind them. */
+:root[data-theme="dark"] img.logo[data-tone="dark"] { filter: drop-shadow(0 0 1px rgb(255 255 255 / .9)) drop-shadow(0 0 3px rgb(255 255 255 / .4)) drop-shadow(0 0 24px rgb(255 255 255 / .35)); }
+:root[data-theme="light"] img.logo[data-tone="light"] { filter: drop-shadow(0 0 1px rgb(0 0 0 / .6)) drop-shadow(0 2px 14px rgb(0 0 0 / .32)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) img.logo[data-tone="dark"] { filter: drop-shadow(0 0 1px rgb(255 255 255 / .9)) drop-shadow(0 0 3px rgb(255 255 255 / .4)) drop-shadow(0 0 24px rgb(255 255 255 / .35)); } }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) img.logo[data-tone="light"] { filter: drop-shadow(0 0 1px rgb(0 0 0 / .6)) drop-shadow(0 2px 14px rgb(0 0 0 / .32)); } }
+html[data-style="mono"][data-theme] img.logo[data-tone="dark"] { filter: grayscale(1) drop-shadow(0 0 1px rgb(255 255 255 / .9)) drop-shadow(0 0 3px rgb(255 255 255 / .4)) drop-shadow(0 0 24px rgb(255 255 255 / .35)); }
+

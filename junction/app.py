@@ -24,8 +24,8 @@ import webbrowser
 
 import webview
 
-from . import (art, config, ea_account, epic_account, keys, launchers, library, live_store, logs, pad, playtime, running,
-               signins, startup, steam_switch, titlebar, ubisoft_account, updates, xbox_progress)
+from . import (art, config, ea_account, epic_account, keys, launchers, library, live_store, logs, pad, playtime, recap,
+               running, shortcuts, signins, startup, steam_switch, titlebar, ubisoft_account, updates, xbox_progress)
 
 LIB_VERSION = 1          # bump when the cached library's shape changes
 ACH_TTL = 10 * 60        # seconds a game's achievements stay cached
@@ -125,6 +125,8 @@ class Api:
         self._tray = None
         self._quitting = False
         self._own_frame = False  # True once Junction draws its own title bar
+        self._pending_play = None  # a game to start once the page is up (Junction.exe --play, from a shortcut)
+        self._page_up = False
         self._tracker = playtime.Tracker(self._played, self._closed)
         self._running = running.Games(lambda: self._js(f"window.junctionRunning && junctionRunning({json.dumps(self._running.view())})"),
                                       self._closed)
@@ -320,7 +322,7 @@ class Api:
             self._ach.pop(ach, None)
             log_changed = {k: v for k, v in changed.items() if k != "achievements"}
             logging.getLogger("junction").info("Read %s again after playing: %s", game_id, log_changed or "achievements")
-            self._push("library", {"played": [ach]})
+            self._push("library", {"played": [ach], "closed": [game_id]})  # closed: for the page's "you played" card
         return fresh
 
     def _watch_epic_updates(self):
@@ -646,6 +648,31 @@ class Api:
         self._ach[appid] = (time.time(), data)
         return data
 
+    # ---------- your year in games (Stats) ----------
+
+    def year_review(self, year=None):
+        """What the year recap shows: achievements unlocked this year, by month and game, the rarest, games at 100%."""
+        try:
+            year = int(year or time.localtime().tm_year)
+            return recap.review((self._view() or {}).get("games") or [], self.get_achievements, year)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+            return None
+
+    def save_picture(self, rect, name):
+        """Save part of the window (the recap's card; rect in screen pixels of the page) as a picture in
+        Pictures\\Junction, and show it in Explorer."""
+        try:
+            hwnd = int(str(self._window.native.Handle.ToInt64()))
+            safe = "".join(c for c in str(name) if c.isalnum() or c in " -_").strip() or "Junction"
+            path = os.path.join(_pictures_folder(), "Junction", f"{safe}.png")
+            recap.capture(hwnd, *(int(round(float(rect[k]))) for k in ("x", "y", "w", "h")), path)
+            subprocess.Popen(["explorer", "/select,", path])
+            return {"ok": True, "path": path}
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            return {"error": f"Junction couldn't save the picture ({getattr(e, 'strerror', None) or type(e).__name__})."}
+
     def get_media(self, appid):
         try:
             return library.media_for(appid)
@@ -804,16 +831,17 @@ class Api:
                 "dealAlerts": s.get("dealAlerts", True), "skipSteamPicker": s.get("skipSteamPicker", False),
                 "steamAsksWho": steam_switch.picker_always_shown(),  # Steam shows "Who's playing?" every time it starts
                 "startWithWindows": startup.enabled(), "startInTray": s.get("startInTray", False),
+                "guideButton": s.get("guideButton", True),
                 "tray": self._tray is not None, "signins": signins.overview()}
 
     def set_option(self, name, value):
         """The on/off settings: setupDone, closeToTray, trayNotice, dealAlerts, skipSteamPicker, startWithWindows,
-        startInTray."""
+        startInTray, guideButton."""
         value = bool(value)
         try:
             if name == "startWithWindows":
                 startup.set_enabled(value)
-            elif name in ("setupDone", "closeToTray", "trayNotice", "dealAlerts", "skipSteamPicker", "startInTray"):
+            elif name in ("setupDone", "closeToTray", "trayNotice", "dealAlerts", "skipSteamPicker", "startInTray", "guideButton"):
                 with config.settings_lock:
                     s = config.load_settings()
                     s[name] = value
@@ -852,18 +880,21 @@ class Api:
     # ---------- the window and the tray ----------
 
     def _update_tray(self):
-        if not self._tray or not self._lib:
+        if not self._lib:
             return
-        seen, recent = set(), []
+        seen, recent, games = set(), [], []
         for g in sorted(self._view()["games"], key=lambda g: g.get("lastPlayed") or 0, reverse=True):
             name = g["name"].strip()
             if not g.get("installed") or not g.get("lastPlayed") or g.get("hiddenByDefault") or name.lower() in seen:
                 continue
             seen.add(name.lower())
             recent.append((g["id"], name))
+            games.append((g["id"], name, g))
             if len(recent) == 6:
                 break
-        self._tray.recent = recent
+        if self._tray:
+            self._tray.recent = recent
+        shortcuts.jump_list(games)  # the same games on Junction's taskbar button
 
     def show_window(self):
         """Bring the window to the front. Returns False when there's none to show (Junction is quitting)."""
@@ -878,7 +909,7 @@ class Api:
             hwnd = int(str(w.native.Handle.ToInt64()))
             if ctypes.windll.user32.IsIconic(hwnd):
                 w.restore()
-            ctypes.windll.user32.SetForegroundWindow(hwnd)
+            _to_front(hwnd)
             if self._full_later is not None:
                 self.big_screen(self._big, self._full_later)
             return True
@@ -955,8 +986,34 @@ class Api:
     def _window_state(self):
         self._js(f"window.junctionWindowState && junctionWindowState({json.dumps(titlebar.is_maximized(self._window))})")
 
+    def _guide(self):
+        """The controller's Xbox button: Junction to the front, from a game or the tray (unless turned off)."""
+        if config.load_settings().get("guideButton", True) and not pad._in_front():
+            self.show_window()
+
     def _tray_play(self, game_id):
+        if not self._page_up:  # Junction is still starting: the page asks for it once it's ready (take_play)
+            self._pending_play = game_id
+            return
         self._js(f"window.junctionTrayPlay && junctionTrayPlay({json.dumps(game_id)})")
+
+    def take_play(self):
+        """The page is ready: the game a shortcut asked for while Junction started, if any (once)."""
+        self._page_up = True
+        game_id, self._pending_play = self._pending_play, None
+        return game_id
+
+    def make_shortcut(self, game_id):
+        """A desktop shortcut that starts this game through Junction."""
+        g = self._game(game_id)
+        if not g:
+            return {"error": "Junction doesn't know that game."}
+        try:
+            path = shortcuts.desktop_shortcut(g)
+        except (OSError, subprocess.SubprocessError) as e:
+            logging.getLogger("junction").warning("Desktop shortcut for %s: %s", game_id, e)
+            return {"error": "Windows didn't let Junction make the shortcut."}
+        return {"ok": True, "path": path}
 
     def _quit(self):
         if self._quitting:
@@ -1379,6 +1436,37 @@ def _listen_for_second_start(api):
                 _kernel.CloseHandle(shown)
 
 
+def _listen_for_play(api):
+    """Junction.exe --play <game> started while Junction runs (a desktop shortcut, the jump list): start that game."""
+    ev = _kernel.CreateEventW(None, False, False, f"Local\\{config.INSTANCE}Play")
+    while ev:
+        _kernel.WaitForSingleObject(ev, 0xFFFFFFFF)
+        try:
+            with open(shortcuts.request_file(), encoding="utf-8") as f:
+                game_id = f.read().strip()
+            os.remove(shortcuts.request_file())
+        except OSError:
+            continue
+        if game_id:
+            logging.getLogger("junction").info("Asked to play %s", game_id)
+            api._tray_play(game_id)
+
+
+def _hand_over_play(game_id):
+    """--play with Junction already running: tell that one. False when none is running (this start goes on)."""
+    ev = _kernel.OpenEventW(0x0002, False, f"Local\\{config.INSTANCE}Play")  # EVENT_MODIFY_STATE
+    if not ev:
+        return False
+    try:
+        os.makedirs(config.CACHE_DIR, exist_ok=True)
+        with open(shortcuts.request_file(), "w", encoding="utf-8") as f:
+            f.write(game_id)
+        _kernel.SetEvent(ev)
+    finally:
+        _kernel.CloseHandle(ev)
+    return True
+
+
 def _listen_for_quit(api):
     ev = _kernel.CreateEventW(None, False, False, f"Local\\{config.INSTANCE}Quit")
     if ev:
@@ -1400,6 +1488,34 @@ def _ask_to_quit(wait=15):
             return
         _kernel.CloseHandle(mutex)
         time.sleep(0.2)
+
+
+def _to_front(hwnd):
+    """Bring a window to the front. Windows only lets the program you last used do that; a controller button doesn't
+    count as using it, so after a refusal a tap of Alt (which counts, and which games ignore) makes it allowed."""
+    user = ctypes.windll.user32
+    user.SetForegroundWindow(hwnd)
+    if user.GetForegroundWindow() == hwnd:
+        return
+    user.keybd_event(0x12, 0, 0, 0)  # VK_MENU down
+    user.keybd_event(0x12, 0, 2, 0)  # and up (KEYEVENTF_KEYUP)
+    user.SetForegroundWindow(hwnd)
+
+
+def _pictures_folder():
+    """The Pictures folder, wherever Windows keeps it (OneDrive, another drive)."""
+    try:
+        import uuid
+        guid = (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID("33E28130-4E1E-4676-835A-98395C3BC3BB").bytes_le)  # FOLDERID_Pictures
+        out = ctypes.c_wchar_p()
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(out)) == 0:
+            path = out.value
+            ctypes.windll.ole32.CoTaskMemFree(out)
+            if path:
+                return path
+    except Exception:  # noqa: BLE001
+        pass
+    return os.path.join(os.path.expanduser("~"), "Pictures")
 
 
 def http_port():
@@ -1431,10 +1547,19 @@ def page_url():
     seen can't match an old copy.
     """
     path = config.resource("web", "index.html")
-    try:
-        stamp = int(os.path.getmtime(path))
-    except OSError:
-        stamp = 0
+    # The page passes this ending on to its styles and code (web/css, web/js), so the newest of them counts too.
+    stamp = 0
+    for folder, ext in (("", ".html"), ("css", ".css"), ("js", ".js")):
+        where = config.resource("web", folder) if folder else os.path.dirname(path)
+        try:
+            names = [n for n in os.listdir(where) if n.endswith(ext)]
+        except OSError:
+            continue
+        for n in names:
+            try:
+                stamp = max(stamp, int(os.path.getmtime(os.path.join(where, n))))
+            except OSError:
+                pass
     return f"{path}?v={config.VERSION}-{stamp}"
 
 
@@ -1461,7 +1586,10 @@ def main():
     if "--quit" in sys.argv:
         return _ask_to_quit()
     with_windows = "--tray" in sys.argv  # started with Windows (the flag's old name, so existing Run entries still work)
-    if not _first_instance(quiet=with_windows):
+    play = sys.argv[sys.argv.index("--play") + 1] if "--play" in sys.argv[:-1] else None  # a shortcut to a game
+    if play and _hand_over_play(play):
+        return
+    if not _first_instance(quiet=with_windows or bool(play)):
         return
     logs.setup()
     try:
@@ -1469,7 +1597,9 @@ def main():
     except Exception:  # noqa: BLE001 - the keys still work as they are
         traceback.print_exc()
     api = Api()
+    api._pending_play = play
     in_tray = with_windows and config.load_settings().get("startInTray", False)  # else the window opens in front
+    in_tray = in_tray or bool(play)  # a game from a shortcut starts; Junction waits in the tray
     icon = config.resource("web", "icon.ico")
     own_frame = titlebar.prepare()
     window = webview.create_window(
@@ -1500,10 +1630,12 @@ def main():
     api._updates.start()
     threading.Thread(target=_listen_for_second_start, args=(api,), daemon=True).start()
     threading.Thread(target=_listen_for_quit, args=(api,), daemon=True).start()
+    threading.Thread(target=_listen_for_play, args=(api,), daemon=True).start()
     # Controllers, read from Windows and passed to the page as button names.
     threading.Thread(target=pad.run, daemon=True, args=(
         _pad_sender(api),
-        lambda on: api._js(f"window.junctionPadConnected && junctionPadConnected({json.dumps(on)})"))).start()
+        lambda on: api._js(f"window.junctionPadConnected && junctionPadConnected({json.dumps(on)})"),
+        api._guide)).start()
     # Keep the page's own storage (favourites, collections, covers) between runs.
     storage = os.path.join(os.path.dirname(config.CACHE_DIR), "webview")
     webview.start(private_mode=False, storage_path=storage, icon=icon, http_port=http_port())

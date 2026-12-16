@@ -1,0 +1,148 @@
+/* ---------- Big screen ---------- */
+.bighome { position: relative; min-height: 100%; display: grid; grid-template-rows: auto auto 1fr; align-content: start; overflow: hidden; }
+.bighome .backdrop { position: fixed; inset: 0; height: auto; }
+.bighome .backdrop .shade { opacity: 1; }
+.bighome .backdrop img { filter: blur(40px) saturate(1.2); scale: 1.15; }
+.big-rail { position: relative; z-index: 1; display: flex; gap: 22px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  padding: 96px 72px 34px calc(var(--gutter-l) + 56px); }
+.big-rail::-webkit-scrollbar { display: none; }
+/* The cover before the one you're on fades out at the edge. */
+.big-rail { -webkit-mask-image: linear-gradient(90deg, transparent calc(var(--gutter-l) + 8px), #000 calc(var(--gutter-l) + 44px)); mask-image: linear-gradient(90deg, transparent calc(var(--gutter-l) + 8px), #000 calc(var(--gutter-l) + 44px)); }
+/* As big as fits: in a short window the covers shrink, so the game's Play button stays on screen too. */
+.big-rail .tile, .big-rail .tile.big { width: clamp(108px, calc((100vh - 480px) / 1.5), 168px); flex: none; }
+@media (max-height: 760px) { .big-rail { padding-top: 84px; padding-bottom: 26px; } .big-info .logo { max-height: 100px; } }
+.big-rail .tile .cap { display: none; }
+.big-rail .tile .art { transform-origin: 50% 60%; }
+.big-rail .tile:hover .art, .big-rail .tile:focus-visible .art { transform: scale(1.1); box-shadow: 0 0 0 3px var(--ink), 0 24px 50px -16px #000; }
+.big-rail .tile.all .art { aspect-ratio: 2 / 3; }
+/* The arrows sit at the middle of the covers, not of the row with its room for the top bar above them. */
+.bighome > .strip-arrow { margin-top: 31px; }
+.bighome > .strip-arrow.prev { left: calc(var(--gutter-l) + 12px); }
+.big-info { min-height: 0; max-width: 780px; align-content: start; padding: 6px var(--gutter-r) 26px calc(var(--gutter-l) + 56px); }
+.big-info h1 { font-size: clamp(40px, 4.6vw, 60px); }
+.big-info .logo { max-height: 140px; }
+.big-info .meta { font-size: 17px; }
+.big-info .btns .pill { padding: 12px 24px; font-size: 17px; }
+.big-info .btns .pill.round { padding: 12px 16px; }
+/* Downloads beside the game, not below it where they'd fall off a TV's screen. */
+.big-lower { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 40px; padding-right: calc(var(--gutter-r) + 40px); min-width: 0; }
+.big-lower .big-info { flex: 1 1 auto; min-width: 0; }
+.bighome .downloads { flex: 0 1 380px; min-width: 260px; margin-top: 14px; }
+@media (max-width: 1000px) { .big-lower { flex-wrap: wrap; } .bighome .downloads { flex-basis: 100%; margin-left: calc(var(--gutter-l) + 56px); } }
+html[data-layout="big"] .app:is([data-view="home"]) .topbar { background: none; border-color: transparent; }
+/* A TV has no use for scroll bars (the page follows the selection), and the bar's strip showed the art behind it. */
+html[data-layout="big"] .main { scrollbar-width: none; }
+html[data-style="glass"] .big-info { flex: 0 1 auto; margin-left: calc(var(--gutter-l) + 36px); padding: 22px 26px; background: rgb(16 21 30 / .5);
+  border: 1px solid var(--rule); border-radius: var(--radius); backdrop-filter: blur(26px) saturate(1.3); }
+html[data-style="mono"] .bighome .backdrop img { filter: blur(40px) grayscale(1) brightness(.7); }
+html[data-style="sharp"] .big-rail .tile:focus-visible .art { box-shadow: 0 24px 50px -16px #000; }
+
+.classic.cl-wide { grid-template-columns: minmax(0, 1fr); }
+.cl-home { padding: 22px var(--gutter-r) 0 calc(var(--gutter-l) + 16px); }
+.cl-home-in { width: 100%; max-width: 1240px; margin: 0 auto; display: grid; gap: 30px; padding-bottom: 44px; min-width: 0; }
+.cc-label { font: 600 11px/1 var(--font-display); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-faint); }
+.cc-btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+/* Featured: a big picture with the game's details beside it, like a store's front page. */
+.cl-feat { position: relative; display: grid; gap: 12px; }
+.cl-feat-card { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(260px, 1fr); min-height: clamp(260px, 40vh, 420px); border-radius: var(--radius); overflow: hidden;
+  background: var(--panel); border: 1px solid var(--rule); box-shadow: 0 24px 60px -30px rgb(0 0 0 / .6); }
+.cl-feat-art { position: relative; border: 0; padding: 22px 26px; display: flex; align-items: flex-end; background: var(--raised) center / cover no-repeat; min-height: 100%; }
+.cl-feat-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgb(0 0 0 / .45), transparent 45%); transition: background .2s; }
+.cl-feat-art:hover::after { background: linear-gradient(0deg, rgb(0 0 0 / .3), transparent 45%); }
+.cl-feat-art:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+.cl-feat-art .logo { position: relative; z-index: 1; max-width: min(320px, 70%); max-height: 120px; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 4px 18px rgb(0 0 0 / .55)); }
+.cl-feat-side { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 24px 24px 22px; min-width: 0; }
+.cl-feat-side > :not(.cl-feat-news) { align-self: flex-start; }
+.cl-feat-side h2 { margin: 0; font: 800 clamp(22px, 2.2vw, 30px)/1.1 var(--font-display); letter-spacing: -.01em; color: var(--ink); text-wrap: balance; }
+.cl-feat-meta { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--ink-dim); font-size: 14px; }
+.cl-feat-news { display: grid; gap: 4px; text-align: left; padding: 10px 12px; border-radius: calc(8px * var(--round)); border: 1px solid var(--rule); background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink); font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.cl-feat-news i { font-style: normal; font-weight: 600; font-size: 11.5px; color: var(--signal); text-transform: uppercase; letter-spacing: .08em; }
+.cl-feat-news:hover { border-color: var(--ink-faint); }
+.cl-feat .cc-btns { margin-top: auto; padding-top: 6px; }
+.cl-feat-arrow { position: absolute; top: calc(50% - 22px); translate: 0 -50%; z-index: 2; width: 40px; height: 64px; display: grid; place-items: center; padding: 0; border: 0;
+  border-radius: calc(8px * var(--round)); background: rgb(0 0 0 / .45); color: #fff; backdrop-filter: blur(8px); opacity: .75; }
+.cl-feat-arrow svg { width: 20px; height: 20px; }
+.cl-feat-arrow.prev { left: 10px; }
+.cl-feat-arrow.next { left: calc(63.6% - 50px); }
+.cl-feat-arrow:hover, .cl-feat-arrow:focus-visible { opacity: 1; background: rgb(0 0 0 / .7); }
+.cl-dots { display: flex; justify-content: center; gap: 6px; }
+.cl-dots button { width: 22px; height: 6px; padding: 0; border: 0; border-radius: 3px; background: color-mix(in srgb, var(--ink) 22%, transparent); }
+.cl-dots button[aria-current] { background: var(--ink); width: 34px; }
+.cl-dots button:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+/* Played before: wide capsules with the game's header art. */
+.cl-caps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px 14px; }
+.cl-cap { display: grid; gap: 4px; padding: 0; border: 0; background: none; text-align: left; color: var(--ink-dim); min-width: 0; }
+.cl-cap .img { position: relative; display: block; aspect-ratio: 460 / 215; border-radius: calc(8px * var(--round)); overflow: hidden; background: var(--raised); transition: transform .16s ease, box-shadow .16s ease; }
+.cl-cap .img img { width: 100%; height: 100%; object-fit: cover; }
+.cl-cap .img .ph { position: absolute; inset: 0; display: grid; place-items: center; font: 700 22px var(--font-display); color: var(--ink-faint); }
+.cl-cap .img .badge, .cl-cap .img > span:not(.ph) { position: absolute; left: 6px; top: 6px; }
+.cl-cap.off .img img { filter: saturate(.55) brightness(.8); }
+.cl-cap .nm { margin-top: 4px; font-size: 13.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-cap .sub { font-size: 12.5px; color: var(--ink-faint); }
+.cl-cap:hover .img, .cl-cap:focus-visible .img { transform: scale(1.03); box-shadow: 0 0 0 3px var(--ink), 0 14px 30px -12px #000; }
+.cl-cap:focus-visible { outline: none; }
+/* News from your games */
+.cl-news-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+.cl-news { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; align-items: start; padding: 10px; text-align: left; border-radius: var(--radius);
+  border: 1px solid var(--rule); background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--ink-dim); }
+.cl-news .img { aspect-ratio: 460 / 215; border-radius: calc(6px * var(--round)); overflow: hidden; background: var(--raised); }
+.cl-news .img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cl-news .txt { display: grid; gap: 4px; min-width: 0; }
+.cl-news .when { font-size: 12px; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-news .when i { font-style: normal; font-weight: 700; color: var(--ink-dim); margin-right: 6px; }
+.cl-news .when i.patch { color: var(--signal); }
+.cl-news b { color: var(--ink); font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cl-news .sn { font-size: 12.5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cl-news:hover { border-color: var(--ink-faint); }
+.cl-news:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+@media (max-width: 1100px) { .cl-feat-card { grid-template-columns: minmax(0, 1.3fr) minmax(240px, 1fr); } .cl-feat-arrow.next { left: calc(56.5% - 50px); } }
+html[data-style="glass"] :is(.cl-feat-card, .cl-news) { background: rgb(16 21 30 / .5); backdrop-filter: blur(24px) saturate(1.3); }
+html[data-style="mono"] :is(.cl-feat-art, .cl-cap .img img, .cl-news .img img) { filter: grayscale(1); }
+html[data-style="sharp"] :is(.cl-feat-card, .cl-cap .img, .cl-news) { --cut: 12px; clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+html[data-style="sharp"] .cl-dots button[aria-current] { background: var(--signal); }
+.cl-dl:not([hidden]) { display: grid; gap: 8px; }
+/* Best deals for you: a banner of discounted games under the carousel. */
+.cl-deals { display: grid; gap: 14px; padding: 18px 20px 20px; border-radius: var(--radius); border: 1px solid var(--rule);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--good) 16%, var(--panel)), var(--panel) 55%); }
+.cl-deal-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.cl-deal { display: grid; align-content: start; gap: 5px; padding: 0; border: 0; background: none; text-align: left; color: var(--ink-dim); min-width: 0; }
+.cl-deal .img { position: relative; display: block; aspect-ratio: 460 / 215; border-radius: calc(8px * var(--round)); overflow: hidden; background: var(--raised); transition: transform .16s ease, box-shadow .16s ease; }
+.cl-deal .img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cl-deal .img .ph { position: absolute; inset: 0; display: grid; place-items: center; font: 700 22px var(--font-display); color: var(--ink-faint); }
+.cl-deal .cut { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: var(--pill); background: var(--good); color: #062b14; font: 800 13px/1.2 var(--font-body); }
+.cl-deal .nm { margin-top: 4px; font-size: 13.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-deal .pr { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.cl-deal .pr .was { color: var(--ink-faint); text-decoration: line-through; }
+.cl-deal .pr b { color: var(--ink); font-size: 15px; }
+.cl-deal .pr .low { font-size: 11.5px; font-weight: 700; color: var(--good); }
+.cl-deal .why { font-size: 12px; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-deal:hover .img, .cl-deal:focus-visible .img { transform: scale(1.03); box-shadow: 0 0 0 3px var(--ink), 0 14px 30px -12px #000; }
+.cl-deal:focus-visible { outline: none; }
+html[data-style="glass"] .cl-deals { background: rgb(16 21 30 / .5); backdrop-filter: blur(24px) saturate(1.3); }
+html[data-style="mono"] .cl-deals { background: var(--panel); }
+html[data-style="mono"] .cl-deal .img img { filter: grayscale(1); }
+html[data-style="mono"] .cl-deal .cut { background: var(--ink); color: var(--ground); }
+html[data-style="sharp"] :is(.cl-deals, .cl-deal .img) { --cut: 12px; clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.cl-sec { display: grid; gap: 12px; min-width: 0; }
+.cl-sec-head { display: flex; align-items: baseline; gap: 10px; }
+.cl-sec-head h2 { margin: 0; font: 700 18px/1.2 var(--font-display); color: var(--ink); }
+.cl-sec-head i { font-style: normal; font-size: 13px; color: var(--ink-faint); }
+.cl-sec-head .link-btn { margin-left: auto; font-size: 13px; }
+.cl-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 16px 14px; }
+.cl-tiles.land { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Column counts that the rows divide into (12 played, 8 suggestions, 5 deals), so no row ends half empty. */
+@media (max-width: 1200px) { .cl-caps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .cl-caps, .cl-tiles.land, .cl-deal-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cl-tiles .tile, .cl-tiles .tile.land { width: auto; }
+.classic .gp-tabs { margin: 4px calc(-1 * var(--gutter-r)) 0 -26px; padding-left: 26px; }
+.classic .gp-panel { padding: 16px 0 48px; background: none; min-height: 0; animation: none; }
+html[data-style="glass"] .classic .gp-panel { background: none; backdrop-filter: none; border: 0; }
+html[data-style="glass"] .classic .backdrop { opacity: .6; }
+html[data-style="glass"] :is(.cl-side, .cl-stat) { background: rgb(16 21 30 / .5); backdrop-filter: blur(24px) saturate(1.3); }
+html[data-style="mono"] .cl-banner { filter: grayscale(1); }
+html[data-style="sharp"] :is(.cl-banner, .cl-stat, .cl-search input, .cl-chips button) { clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+html[data-style="sharp"] .cl-banner { --cut: 18px; }
+html[data-style="sharp"] .cl-chips button[aria-pressed="true"] { background: var(--signal); border-color: var(--signal); color: var(--on-go); }
+html[data-style="sharp"] .cl-row[aria-current] { background: linear-gradient(90deg, color-mix(in srgb, var(--signal) 24%, transparent), transparent); }
+

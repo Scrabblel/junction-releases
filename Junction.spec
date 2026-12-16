@@ -31,7 +31,7 @@ version_info = VSVersionInfo(
 a = Analysis(
     ["Junction.pyw"],
     pathex=["."],
-    datas=[("web/index.html", "web"), ("web/icon.ico", "web")] + copy_metadata("pywebview"),
+    datas=[("web/index.html", "web"), ("web/css/*.css", "web/css"), ("web/js/*.js", "web/js"), ("web/icon.ico", "web")] + copy_metadata("pywebview"),
     excludes=["tkinter", "PIL", "numpy", "PyQt5", "PyQt6", "PySide2", "PySide6", "gi", "cefpython3"],
 )
 pyz = PYZ(a.pure)

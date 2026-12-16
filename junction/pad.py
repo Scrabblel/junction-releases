@@ -4,6 +4,8 @@ The page inside the app window can't always see controllers itself, so this read
 hands the page simple button names: up, down, left, right, a, b, x, y, lb, rb, lt, rt, and menu (the ☰ Start button).
 Buttons only reach Junction while its window is in front, so a game you're playing never
 moves Junction around in the background. Holding a direction repeats it, like a console menu.
+The one exception is the Xbox button (Guide), which brings Junction to the front from anywhere, as in Steam
+(Preferences can turn that off).
 
 Xbox controllers (and anything Steam Input or DS4Windows presents as one) work this way.
 """
@@ -18,6 +20,7 @@ STICK = 0.6 * 32767      # how far the left stick must move to count as a direct
 TRIGGER = 128            # of 255
 REPEAT_AFTER, REPEAT_EVERY = 0.40, 0.11  # seconds, for held directions
 DIRECTIONS = {"up", "down", "left", "right"}
+GUIDE = 0x0400           # the Xbox button: only XInputGetStateEx (ordinal 100) reports it
 
 
 class _Gamepad(ctypes.Structure):
@@ -65,12 +68,16 @@ def _held(g):
     return keys
 
 
-def run(on_press, on_connected, rate=60):
-    """Poll controllers forever: on_press(name) for each press, on_connected(bool) when that changes."""
+def run(on_press, on_connected, on_guide=None, rate=60):
+    """Poll controllers forever: on_press(name) for each press, on_connected(bool) when that changes, on_guide()
+    when the Xbox button is pressed (also while another program is in front)."""
     xi = _xinput()
     if not xi:
         return
-    get = xi.XInputGetState
+    try:
+        get = xi[100]  # XInputGetStateEx: the same, plus the Xbox button
+    except (AttributeError, OSError):
+        get = xi.XInputGetState
     get.argtypes = [wintypes.DWORD, ctypes.POINTER(_State)]
     get.restype = wintypes.DWORD
     state = _State()
@@ -89,15 +96,19 @@ def run(on_press, on_connected, rate=60):
             if get(i, ctypes.byref(state)) == 0:
                 connected.add(i)
                 held |= _held(state.Gamepad)
+                if state.Gamepad.wButtons & GUIDE:
+                    held.add("guide")
             else:
                 connected.discard(i)
         if bool(connected) != was_connected:
             was_connected = bool(connected)
             on_connected(was_connected)
+        if "guide" in held and "guide" not in prev and on_guide:
+            on_guide()
         if not _in_front():
             prev, since = held, {}
             continue
-        for k in held:
+        for k in held - {"guide"}:
             if k not in prev:
                 since[k], last_sent[k] = now, now
                 on_press(k)
