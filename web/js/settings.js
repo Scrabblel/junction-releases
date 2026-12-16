@@ -111,9 +111,15 @@ async function profileMenu(page = 'main') {
         ['Junction won’t mention it’s in the tray anymore.', 'Junction now tells you it’s still running when you close the window.']),
       { ...toggle('guideButton', 'Xbox button opens Junction', info.guideButton,
         ['The Xbox button on your controller leaves Junction alone now.', 'The Xbox button on your controller now brings Junction to the front.']),
-        info: 'Pressing the Xbox button on your controller brings Junction to the front, also from a game or the tray. '
+        info: 'Pressing the Xbox button on your controller brings Junction to the front, also from another program or the tray. '
+          + 'While you’re playing a game, it opens the overlay instead (when that’s on). '
           + 'Windows’ own Game Bar opens on that button too: to stop that, turn off “Open Game Bar using this button on a controller” '
           + 'in Windows Settings › Gaming › Game Bar.' },
+      { ...toggle('overlay', 'Overlay over games', info.overlay,
+        ['The overlay is off now.', `The overlay is on: press the Xbox button or ${info.overlayKey} while you play.`]),
+        info: `While you play a game from your library, the Xbox button or ${info.overlayKey} opens a panel over it: your play time, `
+          + 'the game’s achievements, Steam friends who are online, a note for the game, a reminder to stop, and buttons to close '
+          + 'the game or open Junction. It works over games in a window or in borderless full screen.' },
       toggle('startWithWindows', 'Start with Windows', info.startWithWindows,
         ['Junction won’t start with Windows anymore.', 'Junction now starts when you sign in to Windows.']),
       info.tray && { ...toggle('startInTray', 'Start in the tray', info.startInTray,

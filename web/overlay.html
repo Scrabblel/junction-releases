@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- The overlay's panel, shown over a game (junction/overlay.py). Same rules as index.html: only its own code. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'none'; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Junction overlay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap">
+<script>
+// Asked for with the page's own address ending, as index.html does (see app.page_url).
+document.write(`<link rel="stylesheet" href="css/overlay.css${location.search}">`);
+</script>
+
+<div class="panel" id="panel" role="dialog" aria-label="Junction overlay"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>document.write(`<script src="js/overlay.js${location.search}"><\/script>`);</script>

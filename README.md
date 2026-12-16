@@ -50,9 +50,10 @@ That's it: your games are ready to play. You can change all of this later under 
 - **Open a game** for its page: Play or Install, play time, achievements, news, screenshots and details. When you own a game on more than one launcher, you choose which copy to start.
 - **Your profile picture (top right)** holds everything else:
   - **Accounts and keys:** your Steam accounts and keys, and *Play time from launchers*. Sign in to Epic, EA or Ubisoft there to see the play time (and the achievements) those launchers keep.
-  - **Preferences:** **Look** (layout, style and theme), **Trailers** (whether they play by themselves, and only while Junction is the window you're using, handy on a second monitor) and **App** (the tray, the **Xbox button**, starting with Windows) each have a page of their own; smart collections, the country for prices and **Skip Steam's account picker** sit on Preferences itself.
+  - **Preferences:** **Look** (layout, style and theme), **Trailers** (whether they play by themselves, and only while Junction is the window you're using, handy on a second monitor) and **App** (the tray, the **Xbox button**, the **overlay**, starting with Windows) each have a page of their own; smart collections, the country for prices and **Skip Steam's account picker** sit on Preferences itself.
   - **Rescan launchers**, after you install a new launcher or game.
   - **Help:** check for updates, **Report a problem** and **Suggest something**.
+- **The overlay, while you play:** press the Xbox button or **Alt+J** in a game from your library, and a panel slides in at the side: how long you've played (this session, today, in total), the game's achievements (the ones you got this session and the next ones most players get), your Steam friends who are online, a note for the game that's there again next time, a reminder to stop after a while, and buttons to open Junction or close the game. Press B, Esc or the same button to go back. It works over games in a window or in borderless full screen; a game in exclusive full screen steps aside while it's open. It's Junction's own window on top, nothing goes into the game, so anti-cheat has no reason to mind.
 - **Pick several games** in the Library with Ctrl or Shift and click, to put them in a collection, favourite them or hide them at once.
 - **Start a game from outside Junction:** right-click Junction on the taskbar for the games you played last, or make a desktop shortcut from a game's ··· menu.
 - **Add a game by hand** (in the Library) for anything Junction doesn't find, like a game you installed without a launcher: click **Browse…** and pick the game's program (.exe). Windows asks once, before it first starts, whether that program may run.
@@ -72,6 +73,7 @@ That's it: your games are ready to play. You can change all of this later under 
 | Full screen | F11 | |
 | Menu for a game | Right-click, or the menu key | X |
 | Bring Junction up | | Xbox button |
+| The overlay, in a game | Alt+J | Xbox button |
 
 ## Your privacy
 

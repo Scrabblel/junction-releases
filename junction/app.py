@@ -26,8 +26,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import webview
 
-from . import (art, config, ea_account, epic_account, keys, launchers, library, live_store, logs, pad, playtime, recap,
-               running, shortcuts, signins, startup, steam_switch, titlebar, ubisoft_account, updates, xbox_progress)
+from . import (art, config, ea_account, epic_account, keys, launchers, library, live_store, logs, overlay, pad, playtime,
+               recap, running, shortcuts, signins, startup, steam_switch, titlebar, ubisoft_account, updates, xbox_progress)
 
 LIB_VERSION = 1          # bump when the cached library's shape changes
 ACH_TTL = 10 * 60        # seconds a game's achievements stay cached
@@ -127,6 +127,7 @@ class Api:
         self._tray = None
         self._quitting = False
         self._own_frame = False  # True once Junction draws its own title bar
+        self._overlay = None  # the overlay over a game (overlay.Overlay)
         self._pending_play = None  # a game to start once the page is up (Junction.exe --play, from a shortcut)
         self._page_up = False
         self._tracker = playtime.Tracker(self._played, self._closed)
@@ -873,21 +874,25 @@ class Api:
                 "dealAlerts": s.get("dealAlerts", True), "skipSteamPicker": s.get("skipSteamPicker", False),
                 "steamAsksWho": steam_switch.picker_always_shown(),  # Steam shows "Who's playing?" every time it starts
                 "startWithWindows": startup.enabled(), "startInTray": s.get("startInTray", False),
-                "guideButton": s.get("guideButton", True),
+                "guideButton": s.get("guideButton", True), "overlay": s.get("overlay", True),
+                "overlayKey": overlay.HOTKEY_NAME,
                 "tray": self._tray is not None, "signins": signins.overview()}
 
     def set_option(self, name, value):
         """The on/off settings: setupDone, closeToTray, trayNotice, dealAlerts, skipSteamPicker, startWithWindows,
-        startInTray, guideButton."""
+        startInTray, guideButton, overlay."""
         value = bool(value)
         try:
             if name == "startWithWindows":
                 startup.set_enabled(value)
-            elif name in ("setupDone", "closeToTray", "trayNotice", "dealAlerts", "skipSteamPicker", "startInTray", "guideButton"):
+            elif name in ("setupDone", "closeToTray", "trayNotice", "dealAlerts", "skipSteamPicker", "startInTray", "guideButton",
+                          "overlay"):
                 with config.settings_lock:
                     s = config.load_settings()
                     s[name] = value
                     config.save_settings(s)
+                if name == "overlay" and self._overlay:
+                    self._overlay._set_enabled(value)
             else:
                 return {"error": "Unknown setting."}
         except OSError as e:
@@ -1029,8 +1034,13 @@ class Api:
         self._js(f"window.junctionWindowState && junctionWindowState({json.dumps(titlebar.is_maximized(self._window))})")
 
     def _guide(self):
-        """The controller's Xbox button: Junction to the front, from a game or the tray (unless turned off)."""
-        if config.load_settings().get("guideButton", True) and not pad._in_front():
+        """The controller's Xbox button (unless turned off): the overlay over a game you're playing, or closing it;
+        anywhere else, Junction to the front, from another program or the tray."""
+        if not config.load_settings().get("guideButton", True):
+            return
+        if self._overlay and self._overlay._toggle_from_pad():
+            return
+        if not pad._in_front():
             self.show_window()
 
     def _tray_play(self, game_id):
@@ -1533,15 +1543,8 @@ def _ask_to_quit(wait=15):
 
 
 def _to_front(hwnd):
-    """Bring a window to the front. Windows only lets the program you last used do that; a controller button doesn't
-    count as using it, so after a refusal a tap of Alt (which counts, and which games ignore) makes it allowed."""
-    user = ctypes.windll.user32
-    user.SetForegroundWindow(hwnd)
-    if user.GetForegroundWindow() == hwnd:
-        return
-    user.keybd_event(0x12, 0, 0, 0)  # VK_MENU down
-    user.keybd_event(0x12, 0, 2, 0)  # and up (KEYEVENTF_KEYUP)
-    user.SetForegroundWindow(hwnd)
+    """Bring a window to the front (see overlay.to_front: Windows may need a tap of Alt first)."""
+    overlay.to_front(hwnd)
 
 
 def _pictures_folder():
@@ -1581,14 +1584,14 @@ def http_port():
     return None
 
 
-def page_url():
-    """web/index.html, with the version and the file's date in its address.
+def page_url(name="index.html"):
+    """web/index.html (or another page in web), with the version and the file's date in its address.
 
     pywebview's server means to tell WebView2 not to keep the page, but those headers get lost on the way, so
     after an update WebView2 could go on showing the previous version's page for hours. An address it has never
     seen can't match an old copy.
     """
-    path = config.resource("web", "index.html")
+    path = config.resource("web", name)
     # The page passes this ending on to its styles and code (web/css, web/js), so the newest of them counts too.
     stamp = 0
     for folder, ext in (("", ".html"), ("css", ".css"), ("js", ".js")):
@@ -1612,7 +1615,10 @@ def _pad_sender(api):
 
     def send():
         while True:
-            api._js(f"window.junctionPad && junctionPad({json.dumps(presses.get())})")
+            k = presses.get()
+            # While the overlay is open over a game, the presses are for it.
+            to = api._overlay if api._overlay and api._overlay._is_open() else api
+            to._js(f"window.junctionPad && junctionPad({json.dumps(k)})")
 
     threading.Thread(target=send, daemon=True).start()
 
@@ -1648,6 +1654,12 @@ def main():
         "Junction", url=page_url(), js_api=api, hidden=in_tray,
         width=1440, height=900, min_size=(900, 600), background_color="#0B0E13", text_select=False)
     api._window = window
+    api._overlay = overlay.Overlay(api)
+    try:
+        api._overlay._create(webview, page_url("overlay.html"))
+    except Exception:  # noqa: BLE001 - Junction works without its overlay
+        traceback.print_exc()
+        api._overlay = None
     _keep_on_page(window)
     _recover_page(window)
     try:
@@ -1658,6 +1670,7 @@ def main():
         traceback.print_exc()
         api._tray = None
     window.events.closing += api._closing
+    window.events.closed += api._quit  # the overlay's window would keep Junction running without its own
     window.events.before_show += api._hook_closing
     if own_frame:  # Junction draws its own title bar; take Windows' away before the window first shows
         window.events.before_show += lambda: setattr(api, "_own_frame", titlebar.attach(window))

@@ -231,6 +231,19 @@ def steam_news(appids, count=4):
         return {a: n for a, n in pool.map(one, appids) if n}
 
 
+def steam_presence(key, steamids):
+    """{steamid: {"state", "playing"}} right now, for these Steam friends (as steam_friends gives them)."""
+    out, ids = {}, sorted(steamids)
+    for i in range(0, len(ids), 100):
+        r = get_json("https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?" + urllib.parse.urlencode(
+            {"key": key, "steamids": ",".join(ids[i:i + 100])}), timeout=10)
+        for p in r.get("response", {}).get("players", []):
+            out[p["steamid"]] = {
+                "state": int(p.get("personastate") or 0),
+                "playing": {"appid": int(p["gameid"]), "name": p.get("gameextrainfo") or ""} if p.get("gameid") else None}
+    return out
+
+
 def steam_profiles(key, steamids):
     """{steamid: {"name", "avatar"}} for these Steam accounts; "avatar" is the 184px profile picture URL."""
     if not key or not steamids:

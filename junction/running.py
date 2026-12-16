@@ -200,26 +200,10 @@ class Games:
         folder, exe = self._where(game_id)
         if not folder and not exe:
             return None
-        pids = processes(folder, exe)
-        if not pids:
-            return None
-        for hwnd in windows(pids):
-            _user.PostMessageW(hwnd, WM_CLOSE, 0, 0)
-        end = time.time() + CLOSE_WAIT
-        while time.time() < end:
-            time.sleep(0.5)
-            if not processes(folder, exe):
-                self._stopped(game_id)
-                return "closed"
-        for pid in processes(folder, exe):
-            h = _kernel.OpenProcess(TERMINATE, False, pid)
-            if h:
-                try:
-                    _kernel.TerminateProcess(h, 1)
-                finally:
-                    _kernel.CloseHandle(h)
-        self._stopped(game_id)
-        return "ended"
+        how = close(folder, exe)
+        if how:
+            self._stopped(game_id)
+        return how
 
     def _stopped(self, game_id):
         """Stopped: Play again straight away, without waiting for the watch to notice."""
@@ -227,3 +211,26 @@ class Games:
             entry = self._games.get(game_id)
         if entry:
             self._end(game_id, entry)
+
+
+def close(folder, exe=None):
+    """Close a game's programs: first ask its windows to close (as their X button would), then end what's left.
+    Returns "closed", "ended" (it had to be forced) or None (none were running)."""
+    pids = processes(folder, exe)
+    if not pids:
+        return None
+    for hwnd in windows(pids):
+        _user.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+    end = time.time() + CLOSE_WAIT
+    while time.time() < end:
+        time.sleep(0.5)
+        if not processes(folder, exe):
+            return "closed"
+    for pid in processes(folder, exe):
+        h = _kernel.OpenProcess(TERMINATE, False, pid)
+        if h:
+            try:
+                _kernel.TerminateProcess(h, 1)
+            finally:
+                _kernel.CloseHandle(h)
+    return "ended"

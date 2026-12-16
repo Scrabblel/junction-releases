@@ -174,7 +174,7 @@ def protect_saved_keys():
 # What the page saves for the person: favourites, hidden games, collections, games added by hand, wishlist stars and
 # the look ("prefs"), and the covers they picked ("covers"). The page keeps a copy in its own storage too, so it opens
 # at once, but that storage can be cleared, and it belongs to the page's local address: these files are what counts.
-PAGE_FILES = {"prefs": "preferences.json", "covers": "covers.json"}
+PAGE_FILES = {"prefs": "preferences.json", "covers": "covers.json", "notes": "notes.json"}
 PAGE_FILE_MAX = 64 * 1024 * 1024  # covers are pictures; a page asking to save more than this is broken
 _page_lock = threading.RLock()
 

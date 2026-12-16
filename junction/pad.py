@@ -42,6 +42,32 @@ def _xinput():
     return None
 
 
+class _Battery(ctypes.Structure):
+    _fields_ = [("BatteryType", ctypes.c_ubyte), ("BatteryLevel", ctypes.c_ubyte)]
+
+
+def batteries():
+    """Each connected controller's battery: [{"wired": bool, "level": 0 (empty) to 3 (full), or None}]."""
+    xi = _xinput()
+    if not xi:
+        return []
+    try:
+        info = xi.XInputGetBatteryInformation  # only xinput1_4 (Windows 8 and later) has it
+    except AttributeError:
+        info = None
+    out, state = [], _State()
+    for i in range(4):
+        if xi.XInputGetState(i, ctypes.byref(state)) != 0:
+            continue
+        b = _Battery()
+        if not info or info(i, 0, ctypes.byref(b)) != 0:  # 0: the controller itself (not a headset)
+            out.append({"wired": False, "level": None})
+            continue
+        # BatteryType: 0 disconnected, 1 wired, 2 alkaline, 3 rechargeable, 0xFF unknown
+        out.append({"wired": b.BatteryType == 1, "level": None if b.BatteryType in (0, 1, 0xFF) else int(b.BatteryLevel)})
+    return out
+
+
 def _in_front():
     """Is one of this program's windows the one in front?"""
     user32 = ctypes.windll.user32
