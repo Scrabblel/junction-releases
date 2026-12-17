@@ -118,6 +118,15 @@ function moveClassic(dir) {
   // Nothing chosen yet: the game in the list, or on Home (no list) the carousel's Play.
   return show(chosen || $('#cl-page .cl-feat .pill.primary') || page[0]);
 }
+// With a controller, a game that's just been opened starts on its Play button (or Install): one press starts it.
+// Says whether it did.
+function focusPlay() {
+  if (!document.documentElement.classList.contains('pad-input')) return false;
+  const b = $('#main #play, #main #install');
+  if (!b || b.offsetParent === null) return false;
+  b.focus({ preventScroll: true });
+  return true;
+}
 let padPrev = {};
 function pollPads() {
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];

@@ -157,9 +157,13 @@ function redrawShown() {
 function redrawHoldingPlace() {
   const main = $('#main'), old = $('#cl-page') || main, y = main.scrollTop, sy = old.scrollTop, before = old.scrollHeight;
   const tall = !$('#cl-page') && main.firstElementChild?.offsetHeight;  // its layout height: the glide-in doesn't count
+  // What's selected (Play, a tab, a row in Classic's list) stays selected: achievements or DLC arriving a moment
+  // after a controller opened the game mustn't drop the selection.
+  const keep = main.contains(document.activeElement) && focusKey(document.activeElement);
   state.tabSwitch = true;
   redrawShown();
   state.tabSwitch = false;
+  if (keep && !main.contains(document.activeElement)) findByKey(keep)?.focus({ preventScroll: true });
   const scroller = $('#cl-page') || main, page = scroller === main && main.firstElementChild;
   if (page) {
     // A min-height on the page also holds when achievements arrive a moment later and turn out shorter.

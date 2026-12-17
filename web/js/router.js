@@ -141,7 +141,7 @@ function open(id, from, tab, backTo) {
   state.view = { name: 'game', id: findGame(id)?.id || id, from, back: state.returnTo };
   $('#app').dataset.drawer = '';
   const z = zoomSource();
-  return render().then(() => zoomInto(z));
+  return render().then(() => { zoomInto(z); focusPlay(); });
 }
 function leavePrice() {
   if (state.view.from === 'price' && state.view.up) { state.view = state.view.up; return render(); }  // a DLC, back to its game

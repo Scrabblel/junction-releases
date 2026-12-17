@@ -197,7 +197,8 @@ function classicPick(id) {
   else state.view = { name: 'library' };
   render.last = `${state.view.name}:${state.view.id || ''}`;  // the same page, so no page animation
   state.tabSwitch = false;
-  return render().then(() => $(`#cl-list [data-cl-pick="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }));
+  // With a controller, straight onto Play; left goes back to the list. With a mouse or keys, stay on the row.
+  return render().then(() => focusPlay() || $(`#cl-list [data-cl-pick="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }));
 }
 function refreshClassicList() {
   const box = $('#cl-list');
