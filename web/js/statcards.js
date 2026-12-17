@@ -226,16 +226,23 @@ function yoyCard(s) {
     <p class="note">From Steam Replay, Steam’s logs and what Junction timed.</p>`);
 }
 function achMonthsCard(s) {
-  const y = recapYear() - (cardOpt(s, 'year') === 'last' ? 1 : 0);
+  const y = new Date().getFullYear() - (cardOpt(s, 'year') === 'last' ? 1 : 0);
   if (!host.inApp) return cardHtml(s, 'Achievements over time', notYet(), String(y));
-  // The year recap's count (asked once per run): the card fills in when it's here.
-  if (!(y in achSeen)) {
-    achSeen[y] = undefined;
-    (recapAsked[y] ||= host.yearReview(y).catch(() => null)).then(r => { achSeen[y] = r || null; if (state.view.name === 'stats') render(); });
+  // The year recap's count (asked again after ten minutes): the card fills in when it's here, and keeps the last
+  // count while a newer one is on its way.
+  const asked = askYearReview(y);
+  if (achSeen[y]?.asked !== asked) {
+    achSeen[y] = { asked, v: achSeen[y]?.v };
+    asked.then(r => {
+      if (achSeen[y]?.asked !== asked) return;
+      achSeen[y].v = r || achSeen[y].v || null;
+      if (r && state.view.name === 'stats') render();  // (not after a failed count: drawing again would ask again)
+    });
   }
-  const v = achSeen[y];
+  const v = achSeen[y].v;
   if (v === undefined) return cardHtml(s, 'Achievements over time', notYet(), String(y));
-  if (!v?.unlocked) return cardHtml(s, 'Achievements over time', '<p class="note">Nothing unlocked that year.</p>', String(y));
+  if (v === null) return cardHtml(s, 'Achievements over time', '<p class="note">Junction couldn’t count your achievements just now.</p>', String(y));
+  if (!v.unlocked) return cardHtml(s, 'Achievements over time', '<p class="note">Nothing unlocked that year.</p>', String(y));
   const max = Math.max(...v.months, 1), best = v.months.indexOf(Math.max(...v.months));
   return cardHtml(s, 'Achievements over time', `
     <p class="st-say"><b>${v.unlocked.toLocaleString('en-GB')}</b> unlocked, most in <b>${MONTHS[best]}</b> (${v.months[best]}).</p>

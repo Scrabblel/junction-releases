@@ -128,7 +128,9 @@ function drawAchievements(d) {
     <div class="ov-bar"><i style="width:0"></i></div>`;
   if (d.session.length) html += `<div class="ov-sub">This session</div>${d.session.map(a => achRow(a, 'new')).join('')}`;
   else if (d.recent.length) html += `<div class="ov-sub">Last unlocked</div>${d.recent.slice(0, 2).map(a => achRow(a)).join('')}`;
-  if (d.next.length) html += `<div class="ov-sub">${d.got ? 'Up next' : 'To start with'} <span style="font-weight:500">· most players have these</span></div>${d.next.map(a => achRow(a, 'locked')).join('')}`;
+  // EA and Ubisoft don't say how many players have each one: then these are just the next few, not the easiest.
+  const rated = d.next.some(a => a.pct != null);
+  if (d.next.length) html += `<div class="ov-sub">${d.got ? (rated ? 'Up next' : 'Still to unlock') : 'To start with'}${rated ? ' <span style="font-weight:500">· most players have these</span>' : ''}</div>${d.next.map(a => achRow(a, 'locked')).join('')}`;
   else if (d.total && d.got === d.total) html += '<div class="ov-empty">Every achievement unlocked. Well played.</div>';
   sec.innerHTML = html;
   requestAnimationFrame(() => { const i = $('.ov-bar i', sec); if (i) i.style.width = pct + '%'; });

@@ -1,7 +1,7 @@
 """Your year in games: what the year recap on the Stats page shows.
 
-Achievements: the games you played this year (last played in it) and the ones you unlocked in it, with their dates.
-Only games played this year can have achievements unlocked this year, so only their lists are read.
+Achievements: the games you played this year (last played in it or later) and the ones you unlocked in it, with their
+dates. Only games played since the year began can have achievements unlocked in it, so only their lists are read.
 
 Hours: most launchers only keep a total over all years, so hours per year come from what has dates:
   - Steam: Steam Replay (Steam's Year in Review), per account: seconds per game per month. It works with a normal
@@ -37,7 +37,8 @@ def review(games, achievements_for, year):
     """{"year", "unlocked", "months": [12 counts], "games": {game id: count}, "rarest": [...], "perfect": [...],
     "first": {...} or None}. `achievements_for(source)` gives a list in the page's format (Api.get_achievements)."""
     start, end = year_bounds(year)
-    played = [g for g in games if start <= (g.get("lastPlayed") or 0) < end and g.get("achievements")]
+    # Played in that year or after it: a game played last year and again this January still unlocked things last year.
+    played = [g for g in games if start <= (g.get("lastPlayed") or 0) and g.get("achievements")]
     by_source = {}
     for g in played:
         by_source.setdefault(source_of(g), g)

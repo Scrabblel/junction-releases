@@ -44,6 +44,7 @@ _user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctype
 _user.MonitorFromWindow.restype = wintypes.HANDLE
 _user.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
 _user.GetDpiForWindow.argtypes = [wintypes.HWND]
+_user.GetDpiForSystem.restype = wintypes.UINT
 _user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 _user.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
 _user.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
@@ -130,6 +131,15 @@ def _monitor(hwnd):
     _user.GetMonitorInfoW(_user.MonitorFromWindow(hwnd, 2), ctypes.byref(mi))  # 2: the nearest screen
     r = mi.rcMonitor
     return r.left, r.top, r.right - r.left, r.bottom - r.top
+
+
+def _scale():
+    """How much bigger than 96 dpi Junction's windows draw. Junction is DPI aware for the whole system (pywebview sets
+    that), so this is the system's scale, not the game's: a game that isn't DPI aware is always told 96."""
+    try:
+        return (_user.GetDpiForSystem() or 96) / 96
+    except AttributeError:  # before Windows 10 1607
+        return 1.0
 
 
 def _handle(form):
@@ -309,7 +319,7 @@ class Overlay:
         """The panel down the left of the game's screen, the dark layer over the whole screen."""
         x, y, w, h = _monitor(game_hwnd)
         panel = _handle(self._window.native)
-        width = self._panel_width(w, h, game_hwnd)
+        width = self._panel_width(w)
         if self._dim is not None:
             dim = _handle(self._dim)
 
@@ -321,9 +331,9 @@ class Overlay:
         _tool_window(panel)
         _user.SetWindowPos(panel, _HWND_TOPMOST, x, y, width, h, _SWP_NOACTIVATE)
 
-    def _panel_width(self, screen_w, screen_h, hwnd):
+    def _panel_width(self, screen_w):
         """In screen pixels: PANEL_WIDTH page pixels, drawn larger on a big screen (as Big screen does)."""
-        scale = (_user.GetDpiForWindow(hwnd) or 96) / 96
+        scale = _scale()
         across = screen_w / scale  # the screen's width in page pixels
         zoom = max(1.0, min(2.0, round(across / 1920 * 20) / 20)) if across > 2560 else 1.0  # a 4K TV, not a 1440p monitor
         self._zoom(zoom)
@@ -554,8 +564,10 @@ class Overlay:
             self._remind_timer, self._remind = None, None
             minutes = max(0, min(600, int(minutes or 0)))
             if minutes:
-                game = ((self._ctx or {}).get("game") or {}).get("name")
-                self._remind = {"at": time.time() + minutes * 60, "minutes": minutes, "game": game}
+                game = (self._ctx or {}).get("game") or {}
+                self._remind = {"at": time.time() + minutes * 60, "minutes": minutes, "game": game.get("name"),
+                                "folder": game.get("installDir"),
+                                "exe": game.get("launch") if game.get("launcher") == "manual" else None}
                 self._remind_timer = threading.Timer(minutes * 60, self._remind_due)
                 self._remind_timer.daemon = True
                 self._remind_timer.start()
@@ -570,6 +582,11 @@ class Overlay:
         if not r:
             return
         self._remind, self._remind_timer = None, None
+        try:  # the game has closed since: nothing to remind you of
+            if (r.get("folder") or r.get("exe")) and not running.processes(r.get("folder"), r.get("exe")):
+                return
+        except OSError:
+            pass
         title = "Time check"
         verb = "has" if r["minutes"] in (1, 60) else "have"  # "1 hour has passed", "30 minutes have passed"
         text = f"{_minutes_text(r['minutes']).capitalize()} {verb} passed" + (f" in {r['game']}." if r.get("game") else ".")
@@ -588,7 +605,7 @@ class Overlay:
             front = _user.GetForegroundWindow()
             panel = _handle(self._window.native)
             x, y, w, _ = _monitor(front)
-            scale = (_user.GetDpiForWindow(front) or 96) / 96
+            scale = _scale()
             self._zoom(1.0)
             tw, th = int(TOAST[0] * scale), int(TOAST[1] * scale)
             margin = int(24 * scale)

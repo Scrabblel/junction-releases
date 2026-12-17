@@ -72,7 +72,7 @@ function recentCard() {
   // Day by day, when the days are known (from the first day anything was recorded).
   const n = new Date(y, m + 1, 0).getDate();
   const cols = Array.from({ length: n }, (_, i) => dayKey(new Date(y, m, i + 1)));
-  const knownDays = playStats.first && mp.to >= playStats.first;
+  const knownDays = isNow || (playStats.first && mp.to >= playStats.first);  // this month's are known, even with nothing played yet
   const max = Math.max(...cols.map(d => perDay[d] || 0), 60);
   // Twelve months to compare: the last twelve, or the whole year of the month shown when it's older than that.
   const end = back > 11 ? new Date(y, 11, 1) : new Date(now.getFullYear(), now.getMonth(), 1);

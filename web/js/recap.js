@@ -1,12 +1,29 @@
 // ---------- your year in games: a few pages to step through, ending on a card you can save as a picture ----------
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-let recapAsked = {};  // year -> the app's answer (a promise), asked once per run
+// The app's count of a year (a promise), kept for ten minutes so what you unlock meanwhile shows up too. An answer
+// that didn't come isn't kept: the next look asks again.
+const yearReviews = {};
+function askYearReview(year) {
+  const kept = yearReviews[year];
+  if (kept && Date.now() - kept.at < 10 * 60e3) return kept.promise;
+  const promise = host.inApp ? host.yearReview(year).catch(() => null) : Promise.resolve(null);
+  yearReviews[year] = { at: Date.now(), promise };
+  promise.then(v => { if (!v && yearReviews[year]?.promise === promise) delete yearReviews[year]; });
+  return promise;
+}
+// The games played in a year: the ones last played in it, and (once the app has counted) the ones with hours or
+// unlocks in it. In January last year's recap needs both: a game played then may have been played again since.
+function recapPlayed(year, review) {
+  const from = new Date(year, 0, 1) / 1000, to = new Date(year + 1, 0, 1) / 1000;
+  const counted = new Set([...Object.keys(review?.hours?.games || {}), ...Object.keys(review?.games || {})].map(id => findGame(id)?.id));
+  return titles.filter(t => !isHidden(t) && ((t.lastPlayed >= from && t.lastPlayed < to) || counted.has(t.id)));
+}
+const recapTop = played => sorted(played.filter(t => t.playtimeMinutes), 'played').slice(0, 5);
 function yearRecap(year = recapYear()) {
   closeMenu();
-  const from = new Date(year, 0, 1) / 1000, to = new Date(year + 1, 0, 1) / 1000;
-  const played = titles.filter(t => !isHidden(t) && t.lastPlayed >= from && t.lastPlayed < to);
-  const r = { year, played, top: sorted(played.filter(t => t.playtimeMinutes), 'played').slice(0, 5), review: null, page: 0, pending: host.inApp };
-  recapAsked[year] ||= host.inApp ? host.yearReview(year).catch(() => null) : Promise.resolve(null);
+  const played = recapPlayed(year);
+  const r = { year, played, top: recapTop(played), review: null, page: 0, pending: host.inApp };
+  const asked = askYearReview(year);
   $('#layer').innerHTML = `
     <div class="scrim recap-scrim" id="scrim">
       <div class="recap" role="dialog" aria-modal="true" aria-labelledby="recap-title">
@@ -43,9 +60,11 @@ function yearRecap(year = recapYear()) {
   show(0);
   $('#recap-next').focus();
   // The achievements come from the launchers, which takes a moment: their pages join in when they're here.
-  recapAsked[year].then(review => {
+  asked.then(review => {
     if (!$('.recap')) return;
     r.review = review;
+    r.played = recapPlayed(year, review);
+    r.top = recapTop(r.played);
     r.pending = false;
     show(r.page, 0);
     $('#recap-next').focus();
@@ -227,6 +246,7 @@ function recapHours(r) {
     perMonth.set(t, months);
   }
   const all = [...per].sort((a, b) => b[1] - a[1]);
+  if (!all.length) return null;  // only hidden games (or ones no longer in the library) had hours
   const minutes = all.reduce((a, [, m]) => a + m, 0) || v.minutes;
   const perGenre = {};
   for (const [t, m] of all) { const g = genreOf(t); if (g) perGenre[g] = (perGenre[g] || 0) + m; }
@@ -313,13 +333,13 @@ async function saveRecap(r) {
 function recapInvite() {
   const year = recapYear(), month = new Date().getMonth();
   if (!host.inApp || prefs.recapInvited === year || !(month === 11 || month === 0)) return;
-  const from = new Date(year, 0, 1) / 1000, to = new Date(year + 1, 0, 1) / 1000;
-  const played = titles.filter(t => !isHidden(t) && t.lastPlayed >= from && t.lastPlayed < to);
+  // Played since that year began (in January, a game from last year may have been played again since).
+  const played = titles.filter(t => !isHidden(t) && t.lastPlayed >= new Date(year, 0, 1) / 1000);
   if (!played.length) return;
   if (document.hidden || $('#layer > :not(.toast)') || $('#launch') || anyGamePlaying()) return setTimeout(recapInvite, 3000);
   prefs.recapInvited = year;
   savePrefs();
-  recapAsked[year] ||= host.yearReview(year).catch(() => null);  // counted while you read this, so the recap opens ready
+  askYearReview(year);  // counted while you read this, so the recap opens ready
   $('#layer').innerHTML = `
     <div class="scrim recap-scrim" id="scrim">
       <div class="recap recap-invite" role="dialog" aria-modal="true" aria-labelledby="ri-title">

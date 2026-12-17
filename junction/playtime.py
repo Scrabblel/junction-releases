@@ -73,6 +73,10 @@ def _add(game_id, minutes=0.0, session=False):
     with _lock:
         data = load()
         e = data.setdefault(game_id, {"minutes": 0.0, "sessions": 0})
+        if "undatedAt" not in e and e.get("lastPlayed") and e.get("minutes", 0) - sum((e.get("days") or {}).values()) >= 1:
+            # Time counted before Junction kept days: it belongs to when the game was last played before this, so a
+            # later session doesn't move it to another month (or year) in the recap.
+            e["undatedAt"] = e["lastPlayed"]
         e["minutes"] = round(e.get("minutes", 0) + minutes, 2)
         if minutes:  # saved every minute while a game runs, so the day is right to the minute
             days = e.setdefault("days", {})
@@ -120,7 +124,14 @@ def add_run(game_id, start, end):
     with _lock:
         data = load()
         runs = data.setdefault(game_id, {}).setdefault("runs", [])
-        runs.append([int(start), int(end)])
+        start, end = int(start), int(end)
+        # Junction can see the same session twice (it started the game, and it times it): one session, made whole.
+        for r in runs[-5:]:
+            if min(r[1], end) - max(r[0], start) > 0.5 * min(r[1] - r[0], end - start):
+                r[0], r[1] = min(r[0], start), max(r[1], end)
+                break
+        else:
+            runs.append([start, end])
         del runs[:-400]
         _save(data)
 
@@ -148,8 +159,7 @@ def day_minutes(first, last):
 
 def year_months(year):
     """{game id: [12 months of minutes]} from what Junction recorded in that year. Time Junction counted before it
-    kept days (before version 1.1) has no date: it goes in the month the game was last played, if that's in 2026
-    or earlier (Junction first counted in October 2026, so it can't be older than that year)."""
+    kept days (before version 1.1) has no date: it goes in the month the game was last played back then."""
     out = {}
     for game_id, e in load().items():
         if not isinstance(e, dict):
@@ -160,10 +170,18 @@ def year_months(year):
                 if d.startswith(f"{year}-"):
                     months[int(d[5:7]) - 1] += m
         undated = (e.get("minutes") or 0) - sum((e.get("days") or {}).values())
-        if undated >= 1 and e.get("lastPlayed") and year <= 2026:
-            last = time.localtime(e["lastPlayed"])
-            if last.tm_year == year:
-                months[last.tm_mon - 1] += undated
+        if undated >= 1:
+            # When it was played: when the game was last played before a session added days (undatedAt), and no
+            # later than the first day Junction kept for it.
+            when = []
+            if e.get("undatedAt") or e.get("lastPlayed"):
+                t = time.localtime(e.get("undatedAt") or e["lastPlayed"])
+                when.append((t.tm_year, t.tm_mon))
+            if e.get("days"):
+                first = min(e["days"])
+                when.append((int(first[:4]), int(first[5:7])))
+            if when and min(when)[0] == year:
+                months[min(when)[1] - 1] += undated
         if sum(months) >= 1:
             out[game_id] = [round(m, 2) for m in months]
     return out
@@ -387,6 +405,11 @@ class Tracker:
             self._save(game_id)  # (also when quitting: saving twice counts nothing twice)
             if self._stopping:
                 return
+            try:  # the session itself, for Stats (when you play, how long), also when the game wasn't started in Junction
+                add_run(game_id, start, o[1])
+            except OSError:
+                import traceback
+                traceback.print_exc()
             print(f"Played {game_id} for {round((o[1] - start - asleep) / 60)} min", flush=True)
             self.playing.pop(game_id, None)
             self.on_change()
