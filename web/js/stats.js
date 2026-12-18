@@ -1,6 +1,6 @@
 // ---------- stats ----------
-// Play time per day (since January last year) and per month (this year and last), from the app: asked when Stats opens, at most
-// every five minutes; the page is drawn again when it's here.
+// Play time per day (since January last year) and per month (this year and last), from the app: asked when Stats or a game's
+// Overview opens, at most every five minutes; what shows it is drawn again when it's here.
 let playStats = null, playStatsAt = 0, playStatsAsking = false;
 function askPlayStats() {
   if (!host.inApp || playStatsAsking || Date.now() - playStatsAt < 5 * 60e3) return;
@@ -8,6 +8,7 @@ function askPlayStats() {
   host.playStats().then(v => {
     if (v) { playStats = v; playStatsAt = Date.now(); }
     if (v && state.view.name === 'stats') render();
+    else if (v) overviewNews('play');
   }).catch(() => {}).finally(() => { playStatsAsking = false; });
 }
 const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -25,8 +26,8 @@ function playDays() {
   }
   return { perDay, perGameDay };
 }
-// One month: its minutes, and the games played most. Steam Replay knows every PC and account but only months; the
-// days come from this PC (Steam's logs) and Junction. The month counts whichever saw more.
+// One month: its minutes, and the games played most. The months (recap.hours) know every PC and account; the days come
+// from this PC (Steam's logs) and Junction, and only add what was played this month since the months were counted.
 function monthPlay(y, m, play) {
   const from = `${y}-${String(m + 1).padStart(2, '0')}-01`, to = `${y}-${String(m + 1).padStart(2, '0')}-31`;
   const byDays = new Map(), byMonths = new Map();
@@ -36,8 +37,10 @@ function monthPlay(y, m, play) {
     if (t && !isHidden(t) && list[m]) byMonths.set(t, (byMonths.get(t) || 0) + list[m]);
   }
   const sum = map => [...map.values()].reduce((a, b) => a + b, 0);
-  const days = sum(byDays), months = sum(byMonths), games = days >= months ? byDays : byMonths;
-  return { minutes: Math.max(days, months), days, top: [...games].sort((a, b) => b[1] - a[1]).slice(0, 3), from, to };
+  const now = new Date(), thisMonth = y === now.getFullYear() && m === now.getMonth();
+  if (thisMonth) for (const [t, v] of byDays) byMonths.set(t, Math.max(v, byMonths.get(t) || 0));
+  const games = byMonths.size ? byMonths : byDays;
+  return { minutes: sum(games), days: sum(byDays), top: [...games].sort((a, b) => b[1] - a[1]).slice(0, 3), from, to };
 }
 // This week and this month (or a month before), each day of it, the twelve months around it, and its games.
 function recentCard() {
@@ -78,18 +81,21 @@ function recentCard() {
   const end = back > 11 ? new Date(y, 11, 1) : new Date(now.getFullYear(), now.getMonth(), 1);
   const strip = Array.from({ length: 12 }, (_, i) => new Date(end.getFullYear(), end.getMonth() - 11 + i, 1)).filter(d => d >= oldest);
   const stripMins = strip.map(d => monthPlay(d.getFullYear(), d.getMonth(), play).minutes), stripMax = Math.max(...stripMins, 60);
+  // Over those months: all hours, and the average since the first one with any.
+  const played = stripMins.slice(Math.max(0, stripMins.findIndex(v => v))), total = played.reduce((a, b) => a + b, 0);
+  const span = end.getMonth() === 11 ? `in ${end.getFullYear()}` : 'in the last 12 months';
   const ago = d => (now.getFullYear() - d.getFullYear()) * 12 + now.getMonth() - d.getMonth();
-  return `<section class="card recent-card"><div class="lt-head"><h2>Lately</h2>
+  return `<section class="card recent-card"><div class="lt-head"><h2>Lately${infoHtml(`${playStats.steam === 'log' ? 'Steam’s days from its logs on this PC; the rest' : 'What'} Junction timed while it was open or in the tray. Steam Replay adds Steam’s months from every PC.`)}</h2>
       <div class="lt-nav"><button class="icon-btn" data-lt-step="1" aria-label="The month before"${shown <= oldest ? ' disabled' : ''}>${ICON.back}</button>
         <b>${esc(isNow ? 'This month' : label)}</b>
         <button class="icon-btn" data-lt-step="-1" aria-label="The month after"${isNow ? ' disabled' : ''}>${ICON.chevron}</button></div></div>
-    <div class="lt-sums">${sums}</div>
+    <div class="lt-body"><div class="lt-main"><div class="lt-sums">${sums}</div>
     ${knownDays ? `<div class="day-cols" aria-hidden="true">${cols.map((d, i) => `<span class="${d === today ? 'today' : d > today ? 'later' : isNow && d >= mp.weekFrom ? 'week' : ''}" style="--h:${((perDay[d] || 0) / max * 100).toFixed(1)}%" title="${esc(`${i + 1} ${MONTHS[m]}: ${hours(perDay[d] || 0) || '0 h'}`)}"><i></i>${(i + 1) % 5 === 0 || i === 0 ? `<small>${i + 1}</small>` : ''}</span>`).join('')}</div>`
-      : `<p class="note lt-nodays">Day by day isn’t known this far back: Steam Replay only counts months.</p>`}
+      : `<p class="note lt-nodays">Day by day isn’t known this far back: Steam Replay only counts months.</p>`}</div>
+    <div class="lt-side"><div class="lt-sums"><div><b>${esc(hours(total) || '0 h')}</b><span>${span}</span></div><div><b>${esc(hours(Math.round(total / played.length)) || '0 h')}</b><span>a month on average</span></div></div>
     <div class="lt-months" role="group" aria-label="Months">${strip.map((d, i) => `<button data-lt-to="${ago(d)}" class="${ago(d) === back ? 'on' : ''}" aria-label="${esc(`${MONTHS[d.getMonth()]} ${d.getFullYear()}: ${hours(stripMins[i]) || '0 h'}`)}" title="${esc(`${MONTHS[d.getMonth()]} ${d.getFullYear()}: ${hours(stripMins[i]) || '0 h'}`)}">
-      <i style="--h:${(stripMins[i] / stripMax * 100).toFixed(1)}%"></i><small>${MONTHS[d.getMonth()].slice(0, 3)}</small></button>`).join('')}</div>
-    ${mp.top.length ? `<div class="bars plain">${mp.top.map(([t, v]) => `<button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bv">${esc(hours(v))} ${isNow ? 'this week' : `in ${esc(MONTHS[m])}`}</span></button>`).join('')}</div>` : ''}
-    <p class="note">${playStats.steam === 'log' ? 'Steam’s days from its logs on this PC; the rest' : 'What'} Junction timed while it was open or in the tray. Steam Replay adds Steam’s months from every PC.</p>
+      <i style="--h:${(stripMins[i] / stripMax * 100).toFixed(1)}%"></i><small>${MONTHS[d.getMonth()].slice(0, 3)}</small></button>`).join('')}</div></div></div>
+    ${mp.top.length ? `<div class="lt-top"><h3>Most played ${isNow ? 'this week' : `in ${esc(label)}`}</h3><div class="bars plain">${mp.top.map(([t, v]) => `<button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bv">${esc(hours(v))}</span></button>`).join('')}</div></div>` : ''}
   </section>`;
 }
 // The month arrows and the months: only this card is drawn again, and the selection stays on what you pressed.
@@ -101,6 +107,7 @@ document.addEventListener('click', e => {
   if (!card) return;
   const keep = b.dataset.ltTo != null ? `[data-lt-to="${ltBack}"]` : `[data-lt-step="${b.dataset.ltStep}"]`;
   card.outerHTML = recentCard();
+  packCards();
   const again = $(`.recent-card ${keep}`);
   (again && !again.disabled ? again : $('.recent-card [data-lt-step]:not(:disabled)'))?.focus({ preventScroll: true });
 });
@@ -128,6 +135,14 @@ function genreMonthsCard() {
     <div class="gm-key">${keys.map((k, i) => `<small><i class="gm-${i}"></i>${esc(k)}</small>`).join('')}</div>
   </section>`;
 }
+// Cards are as tall as what's in them, and the next one fits in right under it: no half-empty cards next to a long one.
+// (Rows of 4 pixels; each card spans as many as it needs, also when it grows later.)
+const cardSizes = new ResizeObserver(list => { for (const { target } of list) fitCard(target); });
+const fitCard = c => { c.style.gridRowEnd = `span ${Math.ceil((c.offsetHeight + 16) / 4)}`; };
+function packCards() {
+  cardSizes.disconnect();
+  for (const c of document.querySelectorAll('.statspage .stats-grid > .card')) { fitCard(c); cardSizes.observe(c); }
+}
 function renderStats() {
   askPlayStats();
   const all = titles.filter(t => !isHidden(t));
@@ -138,38 +153,35 @@ function renderStats() {
   const counting = render.fresh !== false;
   const kpi = (v, label, suffix = '') => `<div class="kpi"><b data-to="${v}" data-suffix="${esc(suffix)}">${counting ? 0 : v.toLocaleString('en-GB')}${esc(suffix)}</b><span>${esc(label)}</span></div>`;
   const top = sorted(all.filter(t => t.playtimeMinutes), 'played')[0];
-  // The cards you chose, in your order (Edit Stats).
-  const cards = statLayout().filter(s => s.on).map(s => cardById(s.id).draw(s)).join('');
+  // The cards you chose (Edit Stats): under their headings, or in your own order.
+  const on = statLayout().filter(s => s.on), draw = list => list.map(s => cardById(s.id).draw(s)).join('');
+  const grid = (cards, title = '') => (cards ? `<section class="st-group">${title ? `<h2 class="st-title">${title}</h2>` : ''}<div class="stats-grid">${cards}</div></section>` : '');
+  const cards = ownOrder() ? grid(draw(on))
+    : grid(draw(on.filter(s => !cardById(s.id).group))) + Object.entries(STAT_GROUPS).map(([g, title]) => grid(draw(on.filter(s => cardById(s.id).group === g)), title)).join('');
   $('#main').innerHTML = `
     <div class="statspage">
       <div class="backdrop" id="backdrop" aria-hidden="true"></div>
       <div class="st-inner">
         <div class="st-head">
-          <h1>Stats</h1>
+          <h1>Stats${infoHtml(host.inApp ? 'Play time from Steam, GOG Galaxy, Ubisoft Connect and (when you sign in) Epic and EA, plus what Junction times itself. Sign in to Ubisoft to keep its numbers up to date.'
+            : 'Steam and GOG Galaxy share play time. The desktop app also reads the other launchers.')}</h1>
           <div class="st-btns">
             <button class="pill recap-open" id="recap-open">${ICON.star} Your ${recapYear()} in games</button>
             <button class="pill" id="edit-stats">${PM.sliders} Edit Stats</button>
           </div>
-          <p class="note">${host.inApp ? 'Play time from Steam, GOG Galaxy, Ubisoft Connect and (when you sign in) Epic and EA, plus what Junction times itself. Sign in to Ubisoft to keep its numbers up to date.'
-            : 'Steam and GOG Galaxy share play time. The desktop app also reads the other launchers.'}</p>
         </div>
-        <div class="stats-grid">
-          <div class="kpis">
-            <div>${kpi(Math.round(minutes / 60), 'played', ' h')}${kpi(all.length, 'games')}</div>
-            <div>${kpi(all.filter(isInstalled).length, 'installed')}${kpi(onSteam.filter(t => !t.playtimeMinutes).length, 'never played on Steam')}</div>
-            <div>${kpi(best.reduce((s, [d]) => s + d, 0), 'achievements')}${kpi(perfect, perfect === 1 ? 'game at 100%' : 'games at 100%')}</div>
-          </div>
-          ${cards || '<section class="card"><p class="note">No cards are switched on. Press Edit Stats to choose some.</p></section>'}
-        </div>
+        <div class="kpis">${kpi(Math.round(minutes / 60), 'played', ' h')}${kpi(all.length, 'games')}${kpi(all.filter(isInstalled).length, 'installed')}${kpi(onSteam.filter(t => !t.playtimeMinutes).length, 'never played on Steam')}${kpi(best.reduce((s, [d]) => s + d, 0), 'achievements')}${kpi(perfect, perfect === 1 ? 'game at 100%' : 'games at 100%')}</div>
+        ${cards || '<section class="card"><p class="note">No cards are switched on. Press Edit Stats to choose some.</p></section>'}
       </div>
     </div>`;
   $('#edit-stats').onclick = () => editStatsDialog();
   if (top) setBackdrop((top.art || {}).hero || (top.art || {}).header || (top.art || {}).cover || '', true);
+  packCards();
   // Opening Stats: the cards come in one after another, their bars grow and the numbers count up. Drawn again (new
   // play time came in), it just shows the new numbers.
   if (render.fresh === false) return;
   const page = $('#main .statspage');
-  page.querySelectorAll('.stats-grid > *').forEach((c, n) => {
+  page.querySelectorAll('.kpis, .card').forEach((c, n) => {
     c.style.setProperty('--n', n);
     c.querySelectorAll('.bar-row').forEach((r, i) => r.style.setProperty('--i', i));
   });

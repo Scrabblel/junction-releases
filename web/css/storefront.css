@@ -28,23 +28,25 @@
 .sf-price i { align-self: center; font-style: normal; font-weight: 800; padding: 4px 8px; border-radius: calc(6px * var(--round)); background: #3ddc84; color: #062b14; }
 .sf-feat .cc-btns { margin-top: 0; }
 
-/* Names and a line about the game under every picture: there's no panel that says it. */
-.store-front .rows .tile .cap, .more-like .tile .cap { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--ink); }
-.tile .sub { margin-top: -4px; font-size: 12.5px; color: var(--ink-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Every Store game: its name under the picture, then its price and a few words. */
+.rows .tile.land .cap, .more-like .tile .cap, .cl-tiles.land .tile .cap { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.tile .sub { margin-top: -3px; display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 13px; line-height: 1.35; color: var(--ink-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tile .sub i { font-style: normal; font-weight: 700; color: var(--good); }
+.tile .sub b { font-weight: 700; color: var(--ink); }
+.tile .sub s { color: var(--ink-faint); }
+.tile .sub u { text-decoration: none; font-weight: 700; color: var(--signal); }
+.tile .sub em { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-dim); }
+.tile .sub :is(i, b, s, u) + em { margin-left: 3px; }
+.tile:is(:hover, :focus-visible) .art + .cap { color: var(--ink); }
 .store-front .hrow > h2 { font-size: 19px; }
-.tile .tag.date { bottom: auto; top: 8px; background: var(--signal); color: #1a1205; }
-
-/* Dozens of prices on one page: no blur behind each, it costs too much while scrolling. */
-.store-front .tile .tag { backdrop-filter: none; background: rgb(0 0 0 / .78); }
-.store-front .tile .tag.free { background: #3ddc84; }
-.store-front .tile .tag.date { background: var(--signal); }
 .store-front a.tile { text-decoration: none; }
 
-/* Special offers: bigger, with the discount as the first thing you see. */
+/* Special offers: bigger pictures, and the discount as a label. */
 .tile.land.offer { width: clamp(280px, 24vw, 400px); }
-.tile.offer .tag { left: 0; bottom: 0; padding: 0 12px 0 0; gap: 9px; border-radius: 0 calc(12px * var(--round)) 0 0; font-size: 15px; line-height: 34px; }
-.tile.offer .tag i { padding: 0 10px; background: #3ddc84; color: #062b14; font-weight: 800; }
-.tile.offer .tag s { font-weight: 500; font-size: 12.5px; opacity: .7; }
+.rows .tile.land.offer .cap { font-size: 15px; }
+.tile.offer .sub { align-items: center; gap: 8px; margin-top: -1px; }
+.tile.offer .sub i { padding: 3px 8px; border-radius: calc(6px * var(--round)); background: var(--good); color: var(--on-good); font-weight: 800; }
+.tile.offer .sub b { font-size: 16px; }
 
 /* Shop by price: three covers behind a big amount. */
 .tile.price-tile { flex: 1 0 248px; width: auto; }
@@ -57,11 +59,17 @@
 .price-tile b { font: 800 26px/1 var(--font-display); }
 .price-tile small { font-size: 13px; opacity: .85; }
 
-/* A trailer plays in the game's own picture, under its price. */
+/* A trailer plays in the game's own picture. */
 :is(.tile .art, .sf-stage) video.trailer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s ease; }
 :is(.tile .art, .sf-stage) video.trailer.in { opacity: 1; }
 
 /* More like this, on a Store game's page. */
+/* A game's Store page: prices and pictures on the left, the price history and its DLC on the right. */
+.price-body { max-width: 1800px; }
+.pb-main, .pb-side { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.dlc-row[hidden] { display: none; }
+.dlc-more { justify-self: start; margin-top: 4px; }
+@media (min-width: 1160px) { .price-body { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px 44px; } .price-body > :is(.more-like, .note) { grid-column: 1 / -1; } }
 .more-like h2 { padding: 0; }
 .more-like .tiles { padding: 8px 4px 12px; margin-inline: -4px; scroll-padding-inline: 4px; }
 .more-like .tile.land { width: 216px; }
@@ -79,10 +87,8 @@
 
 /* Styles */
 html[data-style="mono"] { --cut-on-dark: #f2f2f2; }
-html[data-style="mono"] .store-front .tile .tag.free { background: var(--ink); color: var(--ground); }
 html[data-style="glass"] .store-front .sf-feat { margin-left: calc(var(--gutter-l) + 4px); }
 html[data-style="glass"] .store-front .backdrop::before { display: none; }
 html[data-style="mono"] :is(.sf-stage img, .sf-stage video.trailer, .tile .art video.trailer) { filter: grayscale(1); }
-html[data-style="mono"] :is(.sf-price i, .tile.offer .tag i) { background: var(--ink); color: var(--ground); }
-html[data-style="mono"] .tile .tag.date { color: var(--ground); }
+html[data-style="mono"] .sf-price i { background: var(--ink); color: var(--ground); }
 html[data-style="mono"] .sf-shots img { filter: grayscale(1); }

@@ -71,6 +71,7 @@ async function profileMenu(page = 'main') {
     // Preferences: the few on their own, the rest in a page each (Look, Trailers, App), so the list stays short.
     prefs: { title: 'Preferences', items: [
       ...(lookRows.length ? [{ label: 'Look', go: 'look', get value() { return [LAYOUTS, STYLES].map((l, i) => l[lookNow(['layout', 'style'][i])]?.name).filter(Boolean).join(' · '); } }] : []),
+      { label: 'Home’s sections', value: 'Choose', run: () => (closeMenu(), homeSectionsDialog()) },
       { label: 'Trailers', go: 'trailers', get value() { return !prefs.trailers ? 'Off' : prefs.trailersFocus ? 'While in front' : 'On'; } },
       ...(info ? [{ label: 'App', go: 'app', value: '' }] : []),
       { label: 'Library', heading: true },

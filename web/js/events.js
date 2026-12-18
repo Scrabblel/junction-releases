@@ -143,6 +143,13 @@ document.addEventListener('click', e => {
     if (on) popStar(btn);
     return btn?.focus({ preventScroll: true });
   }
+  if ('dlcMore' in t.dataset) {
+    const rest = [...t.parentNode.querySelectorAll('.dlc-row[hidden]')];
+    rest.forEach(r => { r.hidden = false; });
+    t.remove();
+    return rest[0]?.querySelector('button')?.focus({ preventScroll: true });
+  }
+  if ('editHome' in t.dataset) return homeSectionsDialog();
   if (t.dataset.see) {
     resetLibraryFilters();
     const s = t.dataset.see;
@@ -308,10 +315,14 @@ function onPoint(e) {
     return pointTimer = setTimeout(() => {
       const t = findGame(el.dataset.focus);
       if (!t) return;
-      if (t.id !== state.focus) setFocus(t);
+      // Big screen's rows further down only change the art: the panel belongs to the big row at the top.
+      if (el.closest('.big-rows')) setBackdrop(...artOf(t));
+      else if (t.id !== state.focus) setFocus(t);
+      else if (prefs.layout === 'big') setBackdrop(...artOf(t));
       queueTrailer(t.steamAppId);
     }, e.type === 'focusin' ? 0 : 90);
   }
+  if (e.target.closest?.('.big-first #focus') && state.focus) setBackdrop(...artOf(findGame(state.focus)));
   if (!e.target.closest?.('#focus, #ctx, #layer')) offGame(e);
 }
 document.addEventListener('mouseover', onPoint);

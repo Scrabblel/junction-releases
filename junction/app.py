@@ -676,9 +676,10 @@ class Api:
                     got = dict(zip((year, year - 1), pool.map(lambda y: recap.hours(games, y), (year, year - 1))))
                 years = {str(y): {"year": y, "byMonth": h["byMonth"], "steam": h["steam"], "streak": h.get("streak"),
                                   "replay": h.get("replay")} for y, h in got.items()}
-                kept = self._year_hours = (year, time.time(), years)
+                apps = {y: h["replayApps"] for y, h in got.items() if h.get("replayApps")}
+                kept = self._year_hours = (year, time.time(), years, apps)
             days = (datetime.date.today() - datetime.date(year - 1, 1, 1)).days + 1
-            return dict(recap.recent(games, days=days), year=kept[2][str(year)], years=kept[2])
+            return dict(recap.recent(games, days=days, replay_months=kept[3]), year=kept[2][str(year)], years=kept[2])
         except Exception:  # noqa: BLE001
             traceback.print_exc()
             return None
@@ -882,6 +883,14 @@ class Api:
             logging.getLogger("junction").warning("Couldn't save %s: %s", name, e)
             return {"error": "Junction couldn't save that just now."}
         return {"ok": True}
+
+    def get_notes(self):
+        """Your notes per game ({copy id: {text, at}}), the ones the overlay shows; None when they can't be read."""
+        data = config.read_page_file("notes")
+        return None if isinstance(data, config.Unread) else data or {}
+
+    def save_note(self, game_id, text):
+        return overlay.save_note(game_id, text)
 
     # ---------- settings: the API keys, entered in the app ----------
 

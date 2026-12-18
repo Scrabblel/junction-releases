@@ -181,6 +181,28 @@ def _minutes_text(m):
 
 # ---------- the overlay ----------
 
+_note_lock = threading.Lock()
+
+
+def save_note(game_id, text):
+    """A note for a game, kept between sessions (empty: removed). From the overlay and from the game's page."""
+    with _note_lock:
+        data = config.read_page_file("notes")
+        if isinstance(data, config.Unread):
+            return {"error": "Junction couldn't save the note just now."}
+        data = data if isinstance(data, dict) else {}
+        text = str(text or "")[:4000]
+        if text.strip():
+            data[str(game_id)] = {"text": text, "at": int(time.time())}
+        else:
+            data.pop(str(game_id), None)
+        try:
+            config.write_page_file("notes", data)
+        except (OSError, ValueError):
+            return {"error": "Junction couldn't save the note just now."}
+        return {"ok": True}
+
+
 class Overlay:
     """The overlay's windows and what its page can ask for. Only public methods are visible to the page."""
 
@@ -518,21 +540,7 @@ class Overlay:
         return data if isinstance(data, dict) else {}
 
     def save_note(self, game_id, text):
-        """A note for a game, kept between sessions (empty: removed)."""
-        data = config.read_page_file("notes")
-        if isinstance(data, config.Unread):
-            return {"error": "Junction couldn't save the note just now."}
-        data = data if isinstance(data, dict) else {}
-        text = str(text or "")[:4000]
-        if text.strip():
-            data[str(game_id)] = {"text": text, "at": int(time.time())}
-        else:
-            data.pop(str(game_id), None)
-        try:
-            config.write_page_file("notes", data)
-        except (OSError, ValueError):
-            return {"error": "Junction couldn't save the note just now."}
-        return {"ok": True}
+        return save_note(game_id, text)
 
     def battery(self):
         return pad.batteries()

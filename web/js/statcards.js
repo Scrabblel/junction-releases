@@ -10,29 +10,35 @@ const OPT_LABELS = {
 };
 const STAT_CARDS = [
   { id: 'lately', name: 'Lately', about: 'This week and this month, day by day; go back month by month.', on: true, draw: () => recentCard() },
-  { id: 'most', name: 'Most played', on: true, opts: { period: ['all', 'year', 'd30'], top: [8, 5, 10, 20] }, draw: mostCard },
-  { id: 'played', name: 'Played this year', about: 'The games you played this year, most recent first.', on: true, opts: { top: [8, 5, 10, 20] }, draw: playedCard },
-  { id: 'space', name: 'Free up space', about: 'Installed games you haven’t played in two months.', on: true, draw: spaceCard },
-  { id: 'genres', name: 'Hours by genre', on: true, opts: { period: ['all', 'year', 'd30'], top: [8, 5, 10] }, draw: genresCard },
-  { id: 'genreMonths', name: 'Genres by month', about: 'What you played each month this year, by genre.', on: true, draw: () => genreMonthsCard() },
-  { id: 'launchers', name: 'Games per launcher', on: true, draw: launchersCard },
-  { id: 'launcherHours', name: 'Hours per launcher', on: true, opts: { period: ['all', 'year', 'd30'] }, draw: launcherHoursCard },
-  { id: 'when', name: 'When you play', about: 'Your days of the week and times of day.', on: true, opts: { period: ['year', 'd30', 'all'] }, draw: whenCard },
-  { id: 'streaks', name: 'Streaks', about: 'Days in a row you played: now, and your longest this year.', on: true, draw: streaksCard },
-  { id: 'sessions', name: 'Sessions', about: 'How often and how long you play in one go.', on: true, opts: { period: ['year', 'd30', 'all'] }, draw: sessionsCard },
-  { id: 'almost', name: 'Almost there', about: 'Games where you have most of the achievements, not all yet.', on: true, opts: { top: [5, 8, 10] }, draw: almostCard },
-  { id: 'yoy', name: 'This year vs last year', about: 'Hours per month, both years side by side.', on: true, draw: yoyCard },
-  { id: 'achMonths', name: 'Achievements over time', about: 'What you unlocked each month, and your rarest of the year.', on: false, opts: { year: ['this', 'last'] }, draw: achMonthsCard },
-  { id: 'release', name: 'Games by release year', about: 'Whether you play new releases or older games.', on: false, opts: { metric: ['hours', 'games'] }, draw: releaseCard },
-  { id: 'disk', name: 'Disk space per launcher', about: 'How much space each launcher’s installed games take.', on: false, draw: diskCard },
-  { id: 'wishlist', name: 'Wishlist', about: 'How many games, how many on sale, and what they cost together.', on: false, draw: wishlistCard },
-  { id: 'controller', name: 'Controller or keyboard', about: 'How much of your Steam play is with a controller (Steam Replay).', on: false, opts: { year: ['this', 'last'] }, draw: controllerCard },
+  { id: 'most', group: 'games', name: 'Most played', on: true, opts: { period: ['all', 'year', 'd30'], top: [8, 5, 10, 20] }, draw: mostCard },
+  { id: 'played', group: 'games', name: 'Played this year', about: 'The games you played this year, most recent first.', on: true, opts: { top: [8, 5, 10, 20] }, draw: playedCard },
+  { id: 'almost', group: 'games', name: 'Almost there', about: 'Games where you have most of the achievements, not all yet.', on: true, opts: { top: [5, 8, 10] }, draw: almostCard },
+  { id: 'achMonths', group: 'games', name: 'Achievements over time', about: 'What you unlocked each month, and your rarest of the year.', on: false, opts: { year: ['this', 'last'] }, draw: achMonthsCard },
+  { id: 'release', group: 'games', name: 'Games by release year', about: 'Whether you play new releases or older games.', on: false, opts: { metric: ['hours', 'games'] }, draw: releaseCard },
+  { id: 'when', group: 'how', name: 'When you play', about: 'Your days of the week and times of day.', on: true, opts: { period: ['year', 'd30', 'all'] }, draw: whenCard },
+  { id: 'streaks', group: 'how', name: 'Streaks', about: 'Days in a row you played: now, and your longest this year.', on: true, draw: streaksCard },
+  { id: 'sessions', group: 'how', name: 'Sessions', about: 'How often and how long you play in one go.', on: true, opts: { period: ['year', 'd30', 'all'] }, draw: sessionsCard },
+  { id: 'yoy', group: 'how', name: 'This year vs last year', about: 'Hours per month, both years side by side.', on: true, draw: yoyCard },
+  { id: 'controller', group: 'how', name: 'Controller or keyboard', about: 'How much of your Steam play is with a controller (Steam Replay).', on: false, opts: { year: ['this', 'last'] }, draw: controllerCard },
+  { id: 'genres', group: 'what', name: 'Hours by genre', on: true, opts: { period: ['all', 'year', 'd30'], top: [8, 5, 10] }, draw: genresCard },
+  { id: 'genreMonths', group: 'what', name: 'Genres by month', about: 'What you played each month this year, by genre.', on: true, draw: () => genreMonthsCard() },
+  { id: 'launcherHours', group: 'what', name: 'Hours per launcher', on: true, opts: { period: ['all', 'year', 'd30'] }, draw: launcherHoursCard },
+  { id: 'launchers', group: 'what', name: 'Games per launcher', on: true, draw: launchersCard },
+  { id: 'space', group: 'space', name: 'Free up space', about: 'Installed games you haven’t played in two months.', on: true, draw: spaceCard },
+  { id: 'disk', group: 'space', name: 'Disk space per launcher', about: 'How much space each launcher’s installed games take.', on: false, draw: diskCard },
+  { id: 'wishlist', group: 'space', name: 'Wishlist', about: 'How many games, how many on sale, and what they cost together.', on: false, draw: wishlistCard },
 ];
+const STAT_GROUPS = { games: 'Your games', how: 'How you play', what: 'What you play', space: 'Space and wishlist' };
 const cardById = id => STAT_CARDS.find(c => c.id === id);
+const OLD_ORDER = ['lately', 'most', 'played', 'space', 'genres', 'genreMonths', 'launchers', 'launcherHours', 'when', 'streaks', 'sessions', 'almost', 'yoy', 'achMonths', 'release', 'disk', 'wishlist', 'controller'];
+// In the order they start in, the cards stand under headings; in an order of your own they don't.
+const ownOrder = () => statLayout().some((s, i) => s.id !== STAT_CARDS[i].id);
 // Your cards, in your order, with your choices: what's saved, plus any card that's new since (where it is in the list).
 function statLayout() {
-  const saved = (prefs.statsCards || []).filter(s => cardById(s.id));
-  const out = saved.map(s => ({ ...s }));
+  const out = (prefs.statsCards || []).filter(s => cardById(s.id)).map(s => ({ ...s }));
+  // Still in the order Stats had before 1.2 (you only switched cards on or off): the order it has now.
+  const before = OLD_ORDER.filter(id => out.some(s => s.id === id));
+  if (out.length && before.length === out.length && before.every((id, i) => id === out[i].id)) out.sort((a, b) => STAT_CARDS.findIndex(c => c.id === a.id) - STAT_CARDS.findIndex(c => c.id === b.id));
   STAT_CARDS.forEach((c, i) => {
     if (out.some(s => s.id === c.id)) return;
     const after = STAT_CARDS.slice(0, i).reverse().find(p => out.some(s => s.id === p.id));
@@ -51,7 +57,9 @@ const statBars = (rows, fmt) => {
       <span class="bl">${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span><span class="bt"><i style="width:${(r.v / max * 100).toFixed(1)}%"></i></span><span class="bv">${esc(fmt(r.v))}</span>
     </${r.id ? 'button' : 'div'}>`).join('')}</div>`;
 };
-const cardHtml = (s, title, body, sub = '') => `<section class="card" data-card="${s.id}"><h2>${esc(title)}${sub ? ` <i>${esc(sub)}</i>` : ''}</h2>${body}</section>`;
+// Where the numbers come from is behind an (i): shown while you point at it or have it selected.
+const infoHtml = text => (text ? `<button class="card-info" type="button" aria-label="${esc(text)}">${PM.info}<span class="ci-tip" aria-hidden="true">${esc(text)}</span></button>` : '');
+const cardHtml = (s, title, body, sub = '', info = '') => `<section class="card" data-card="${s.id}"><h2>${esc(title)}${sub ? ` <i>${esc(sub)}</i>` : ''}${infoHtml(info)}</h2>${body}</section>`;
 const notYet = () => `<p class="note">${host.inApp ? 'Counting…' : 'The desktop app counts this.'}</p>`;
 const launcherOfId = id => { const p = String(id).split(':')[0]; return p in lib.launchers ? p : findGame(id)?.launcher; };
 // Minutes per game over a period: all time (the launchers' totals), this year (Steam Replay, Steam's logs and
@@ -113,9 +121,8 @@ function spaceCard(s) {
   const idle = titles.filter(t => !isHidden(t) && isInstalled(t) && sizeOf(t) >= 1e9 && (!t.lastPlayed || Date.now() / 1000 - t.lastPlayed > 60 * 864e2))
     .sort((a, b) => sizeOf(b) - sizeOf(a));
   const bytes = idle.reduce((n, t) => n + sizeOf(t), 0);
-  return `<section class="card" data-card="${s.id}"><h2>Free up space ${idle.length ? `<i>${esc(size(bytes))}</i>` : ''}</h2>
+  return `<section class="card" data-card="${s.id}"><h2>Free up space ${idle.length ? `<i>${esc(size(bytes))}</i>` : ''}${infoHtml(idle.length && 'Installed games you haven’t played in two months. Open one and choose ··· → Uninstall.')}</h2>
     ${idle.length ? statBars(idle.map(t => ({ label: t.name, sub: t.lastPlayed ? `Last played ${whenLower(t.lastPlayed)}` : 'Never played', v: sizeOf(t), id: t.id, c: lineVar(t.launcher) })), size)
-      + '<p class="note">Installed games you haven\'t played in two months. Open one and choose ··· → Uninstall.</p>'
       : emptyState(null, 'Nothing to clean up', 'You played every installed game in the last two months.')}</section>`;
 }
 function genresCard(s) {
@@ -137,9 +144,8 @@ function launcherHoursCard(s) {
   const rows = per && Object.entries(per).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]);
   const total = rows?.reduce((n, [, v]) => n + v, 0) || 0;
   const body = !rows ? notYet() : !rows.length ? '<p class="note">Nothing played in this time.</p>'
-    : statBars(rows.map(([l, v]) => ({ label: lib.launchers[l] || l, sub: v / total < .005 ? '<1%' : `${Math.round(v / total * 100)}%`, v, c: lineVar(l) })), hours)
-      + (period !== 'all' ? '<p class="note">Steam’s hours count from Steam Replay and its logs; the other launchers’ from when Junction began timing them.</p>' : '');
-  return cardHtml(s, 'Hours per launcher', body, period === 'all' ? '' : PERIODS[period]);
+    : statBars(rows.map(([l, v]) => ({ label: lib.launchers[l] || l, sub: v / total < .005 ? '<1%' : `${Math.round(v / total * 100)}%`, v, c: lineVar(l) })), hours);
+  return cardHtml(s, 'Hours per launcher', body, period === 'all' ? '' : PERIODS[period], period === 'all' ? '' : 'Steam’s hours count from Steam Replay and its logs; the other launchers’ from when Junction began timing them.');
 }
 const PARTS_OF_DAY = [['the night', 0, 6], ['the morning', 6, 12], ['the afternoon', 12, 18], ['the evening', 18, 24]];
 function whenCard(s) {
@@ -169,8 +175,7 @@ function whenCard(s) {
     <p class="st-say">Mostly on <b>${long[bestDay]}</b>${bestPart[1] ? `, in <b>${bestPart[0]}</b>` : ''}.</p>
     <div class="wk-cols">${week.map((m, i) => `<span class="${i === bestDay ? 'best' : ''}" title="${esc(`${long[i]}: ${hours(m) || '0 h'}`)}"><i style="--h:${(m / wMax * 100).toFixed(1)}%"></i><small>${days[i]}</small></span>`).join('')}</div>
     ${hour.some(Boolean) ? `<div class="hr-cols" aria-hidden="true">${hour.map((m, i) => `<i style="--h:${(m / hMax * 100).toFixed(1)}%" title="${String(i).padStart(2, '0')}:00–${String(i + 1).padStart(2, '0')}:00: ${esc(hours(m) || '0 h')}"></i>`).join('')}</div>
-      <div class="hr-axis"><small>0:00</small><small>6:00</small><small>12:00</small><small>18:00</small><small>24:00</small></div>` : ''}
-    <p class="note">Steam from its logs on this PC; the rest as Junction saw it.</p>`, PERIODS[period]);
+      <div class="hr-axis"><small>0:00</small><small>6:00</small><small>12:00</small><small>18:00</small><small>24:00</small></div>` : ''}`, PERIODS[period], 'Steam from its logs on this PC; the rest as Junction saw it.');
 }
 function streaksCard(s) {
   if (!playStats) return cardHtml(s, 'Streaks', notYet());
@@ -186,7 +191,7 @@ function streaksCard(s) {
     <div class="lt-sums"><div><b>${now} ${now === 1 ? 'day' : 'days'}</b><span>${now ? 'in a row now' : 'no streak right now'}</span></div>
       ${best ? `<div><b>${best.days} days</b><span>longest in ${y}: ${esc(fmtDay(best.start))} to ${esc(fmtDay(dayKey(end)))}</span></div>` : ''}</div>
     ${games.length ? `<p class="st-say">That streak was ${esc(games.slice(0, 2).map(t => t.name).join(' and '))}${games.length > 2 ? ` and ${games.length - 2} more` : ''}.</p>` : ''}
-    <p class="note">You played on ${thisYear} ${thisYear === 1 ? 'day' : 'days'} this year on this PC (Steam’s logs and Junction).</p>`);
+    <p class="st-say">You played on <b>${thisYear}</b> ${thisYear === 1 ? 'day' : 'days'} this year.</p>`, '', 'Counted on this PC, from Steam’s logs and what Junction saw.');
 }
 function sessionsCard(s) {
   const period = cardOpt(s, 'period'), runs = runsIn(period);
@@ -199,8 +204,7 @@ function sessionsCard(s) {
   return cardHtml(s, 'Sessions', `
     <div class="lt-sums"><div><b>${runs.length.toLocaleString('en-GB')}</b><span>sessions</span></div><div><b>${esc(hours(total / runs.length) || '0 min')}</b><span>on average</span></div></div>
     <p class="st-say">Longest: <b>${esc(hours(longest[1]))}</b> of ${esc(longest[0].name)}, on ${esc(fmtDay(dayKey(new Date(longest[2] * 1000))))}.</p>
-    <div class="bars plain">${most.map(([t, n]) => `<button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bv">${n} ${n === 1 ? 'session' : 'sessions'}</span></button>`).join('')}</div>
-    <p class="note">Steam from its logs on this PC; the rest as Junction saw them start and stop.</p>`, PERIODS[period]);
+    <div class="bars plain">${most.map(([t, n]) => `<button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bv">${n} ${n === 1 ? 'session' : 'sessions'}</span></button>`).join('')}</div>`, PERIODS[period], 'Steam from its logs on this PC; the rest as Junction saw them start and stop.');
 }
 function almostCard(s) {
   const list = titles.filter(t => !isHidden(t)).map(t => [t, achievementsOf(t, true)[0]?.[1]])
@@ -211,19 +215,14 @@ function almostCard(s) {
   return cardHtml(s, 'Almost there', body);
 }
 function yoyCard(s) {
-  const y = new Date().getFullYear(), sums = year => {
-    const m = Array(12).fill(0);
-    for (const [id, l] of Object.entries(playStats?.years?.[year]?.byMonth || {})) { const t = findGame(id); if (t && !isHidden(t)) l.forEach((v, i) => { m[i] += v; }); }
-    return m;
-  };
+  const y = new Date().getFullYear(), play = playDays(), sums = year => Array.from({ length: 12 }, (_, i) => monthPlay(year, i, play).minutes);
   if (!playStats?.years) return cardHtml(s, 'This year vs last year', notYet());
   const a = sums(y), b = sums(y - 1), max = Math.max(...a, ...b, 60), upTo = new Date().getMonth();
   const soFar = arr => arr.slice(0, upTo + 1).reduce((n, v) => n + v, 0), change = soFar(b) >= 60 ? Math.round((soFar(a) - soFar(b)) / soFar(b) * 100) : null;
   return cardHtml(s, 'This year vs last year', `
     <p class="st-say"><b>${esc(hours(soFar(a)) || '0 h')}</b> so far in ${y}${change !== null ? `, <em class="${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '+' : ''}${change}%</em> on the same months of ${y - 1} (${esc(hours(soFar(b)))})` : ''}.</p>
     <div class="yoy-cols">${a.map((v, i) => `<span class="${i > upTo ? 'later' : ''}" title="${esc(`${MONTHS[i]}: ${hours(v) || '0 h'} in ${y}, ${hours(b[i]) || '0 h'} in ${y - 1}`)}"><span><i class="ly" style="--h:${(b[i] / max * 100).toFixed(1)}%"></i><i style="--h:${(v / max * 100).toFixed(1)}%"></i></span><small>${MONTHS[i].slice(0, 1)}</small></span>`).join('')}</div>
-    <div class="gm-key"><small><i class="yoy-now"></i>${y}</small><small><i class="yoy-last"></i>${y - 1}</small></div>
-    <p class="note">From Steam Replay, Steam’s logs and what Junction timed.</p>`);
+    <div class="gm-key"><small><i class="yoy-now"></i>${y}</small><small><i class="yoy-last"></i>${y - 1}</small></div>`, '', 'From Steam Replay, Steam’s logs and what Junction timed.');
 }
 function achMonthsCard(s) {
   const y = new Date().getFullYear() - (cardOpt(s, 'year') === 'last' ? 1 : 0);
@@ -294,20 +293,19 @@ function controllerCard(s) {
     <div class="ctl-split"><i style="flex: ${r.controller || .01} 1 0"></i><i style="flex: ${Math.max(.01, 100 - r.controller)} 1 0"></i></div>
     <div class="lt-sums"><div><b>${Math.round(r.controller)}%</b><span>with a controller</span></div><div><b>${Math.round(100 - r.controller)}%</b><span>with mouse and keyboard</span></div></div>
     ${r.deck ? `<p class="st-say">${Math.round(r.deck)}% on a Steam Deck.</p>` : ''}
-    ${games.length ? `<p class="st-say">With a controller, mostly ${esc(games.slice(0, 3).map(t => t.name).join(', '))}.</p>` : ''}
-    <p class="note">Steam games only, from Steam Replay: ${r.sessions.toLocaleString('en-GB')} sessions in ${y}.</p>`, String(y));
+    ${games.length ? `<p class="st-say">With a controller, mostly ${esc(games.slice(0, 3).map(t => t.name).join(', '))}.</p>` : ''}`, String(y), `Steam games only, from Steam Replay: ${r.sessions.toLocaleString('en-GB')} sessions in ${y}.`);
 }
 
 // ---------- Edit Stats: switch cards on and off, move them, and change their choices ----------
 function editStatsDialog(focusSel) {
   arrangeDialog({
-    title: 'Edit Stats', hint: 'Choose the cards Stats shows, in your order. Some have a choice, such as the time they cover.',
+    title: 'Edit Stats', hint: 'Choose the cards Stats shows. Some have a choice, such as the time they cover. Once you move a card, the page follows your order, without the headings.',
     layout: statLayout, item: cardById, save: l => { saveLayout(l); render(); },
     reset: () => { prefs.statsCards = null; savePrefs(); render(); toast('Stats shows the cards it started with again.'); },
     again: editStatsDialog,
   }, focusSel);
 }
-// A list to switch on and off and put in order: Stats' cards and the Store's sections. `o.item(id)` is {name, about,
+// A list to switch on and off and put in order: Stats' cards, and the Store's and Home's sections. `o.item(id)` is {name, about,
 // opts, pinned (always first, so it has no arrows)}; `o.again` opens the dialog again with the selection on focusSel.
 function arrangeDialog(o, focusSel) {
   const layout = o.layout(), first = layout.findIndex(s => !o.item(s.id).pinned);
@@ -319,9 +317,9 @@ function arrangeDialog(o, focusSel) {
         <ol class="es-list">${layout.map((s, i) => {
           const c = o.item(s.id);
           return `<li class="${s.on ? '' : 'off'}">
-            <button class="es-switch" role="switch" aria-checked="${!!s.on}" data-es-on="${s.id}"><span class="pm-switch" aria-hidden="true"></span><span><b>${esc(c.name)}</b>${c.about ? `<small>${esc(c.about)}</small>` : ''}</span></button>
+            <button class="es-switch" role="switch" aria-checked="${!!s.on}" data-es-on="${esc(s.id)}"><span class="pm-switch" aria-hidden="true"></span><span><b>${esc(c.name)}</b>${c.about ? `<small>${esc(c.about)}</small>` : ''}</span></button>
             <span class="es-opts">${Object.keys(c.opts || {}).map(k => `<button class="pill small" data-es-opt="${s.id}:${k}" aria-label="${esc(`${c.name}: ${OPT_LABELS[k](cardOpt(s, k))}. Press to change.`)}">${esc(OPT_LABELS[k](cardOpt(s, k)))}</button>`).join('')}</span>
-            <span class="es-move">${c.pinned ? '' : `<button class="icon-btn" data-es-up="${s.id}" aria-label="Move ${esc(c.name)} up"${i === first ? ' disabled' : ''}>${ICON.back}</button><button class="icon-btn" data-es-down="${s.id}" aria-label="Move ${esc(c.name)} down"${i === layout.length - 1 ? ' disabled' : ''}>${ICON.chevron}</button>`}</span>
+            <span class="es-move">${c.pinned ? '' : `<button class="icon-btn" data-es-up="${esc(s.id)}" aria-label="Move ${esc(c.name)} up"${i === first ? ' disabled' : ''}>${ICON.back}</button><button class="icon-btn" data-es-down="${esc(s.id)}" aria-label="Move ${esc(c.name)} down"${i === layout.length - 1 ? ' disabled' : ''}>${ICON.chevron}</button>`}</span>
           </li>`;
         }).join('')}</ol>
         <div class="row-btns">
@@ -349,7 +347,7 @@ function arrangeDialog(o, focusSel) {
     if (b.dataset.esOn) {
       const s = list.find(x => x.id === b.dataset.esOn);
       s.on = !s.on;
-      sel = `[data-es-on="${s.id}"]`;
+      sel = `[data-es-on="${CSS.escape(s.id)}"]`;
     } else if (b.dataset.esOpt) {
       const [id, key] = b.dataset.esOpt.split(':'), s = list.find(x => x.id === id), vals = o.item(id).opts[key];
       s[key] = vals[(vals.indexOf(cardOpt(s, key)) + 1) % vals.length];
@@ -357,9 +355,9 @@ function arrangeDialog(o, focusSel) {
     } else {
       const id = b.dataset.esUp || b.dataset.esDown, i = list.findIndex(x => x.id === id), j = i + (b.dataset.esUp ? -1 : 1);
       [list[i], list[j]] = [list[j], list[i]];
-      sel = `[data-es-${b.dataset.esUp ? 'up' : 'down'}="${id}"]`;
+      sel = `[data-es-${b.dataset.esUp ? 'up' : 'down'}="${CSS.escape(id)}"]`;
       // At the top or the bottom, the other arrow keeps the selection.
-      if ((b.dataset.esUp && j === first) || (b.dataset.esDown && j === list.length - 1)) sel = `[data-es-${b.dataset.esUp ? 'down' : 'up'}="${id}"]`;
+      if ((b.dataset.esUp && j === first) || (b.dataset.esDown && j === list.length - 1)) sel = `[data-es-${b.dataset.esUp ? 'down' : 'up'}="${CSS.escape(id)}"]`;
     }
     o.save(list);
     const scroll = $('.es-list')?.scrollTop;

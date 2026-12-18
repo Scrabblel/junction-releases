@@ -32,7 +32,7 @@ function moveFocus(dir) {
   // Stats): every button, link and field you can see.
   const grid = ['home', 'library'].includes(state.view.name);
   const sel = grid
-    ? `#main .tile, #main .lrow, #focus .pill, #main .play, #main .all-games, #main .hrow .line-chip, #main .gp-head .pill, #main .gp-tabs button, #main .lhead button,
+    ? `#main .tile, #main .lrow, #focus .pill, #main .play, #main .all-games, #main [data-edit-home], #main .hrow .line-chip, #main .gp-head .pill, #main .gp-tabs button, #main .lhead button,
     #main .fbar :is(button, select, input), #main .libchips button, #main .deal, #main .store-search input, #main .filters-toggle,
     #main .filter-panel :is(button, select, input), #main .results-bar :is(button, select), #main .btn.more, #main .empty-card button, #main .empty-state button`
     : `#main :is(button, a[href], select, input, textarea, summary, [tabindex="0"])`;
@@ -47,7 +47,7 @@ function moveFocus(dir) {
   // Up and down stay in their own column: Browse's filters on the left, the results on the right.
   const inPanel = el => !!el.closest('.filter-panel');
   // Left and right stay in their own row of covers (Home, the Store): at its end, they go nowhere.
-  const strip = (dir === 'left' || dir === 'right') && cur.closest('.hrow .tiles, .big-rail');
+  const strip = (dir === 'left' || dir === 'right') && cur.closest('.hrow .tiles:not(.wrap), .big-rail');
   const pool = strip ? items.filter(el => strip.contains(el))
     : dir === 'up' || dir === 'down' ? items.filter(el => inPanel(el) === inPanel(cur)) : items;
   const best = nearestIn(pool, cur, dir);
@@ -86,7 +86,7 @@ function clearOfBar(el) {
 function moveClassic(dir) {
   const seen = el => el.offsetParent !== null && !el.disabled;
   const side = [$('#cl-q'), ...document.querySelectorAll('.cl-chips button, #cl-list .cl-row')].filter(el => el && seen(el));
-  const page = [...document.querySelectorAll('#cl-page :is(button, a[href], select, summary)')].filter(seen);
+  const page = [...document.querySelectorAll('#cl-page :is(button, a[href], select, textarea, summary)')].filter(seen);
   const cur = document.activeElement, chosen = $('#cl-list [aria-current]') || $('#cl-list .cl-row');
   const show = el => { if (!el) return; el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
   const toBar = from => {
@@ -275,14 +275,14 @@ function jumpRow(dir) {
   if (dir > 0 && h?.classList.contains('intro')) { expandIntro(); return requestAnimationFrame(() => jumpRow(dir)); }
   const y = document.activeElement?.getBoundingClientRect?.().top ?? 0;
   // Classic's Home has sections instead of rows.
-  const marks = [...document.querySelectorAll('#main .hrow, #main .letter, #main .cl-home-in > :is(section, .cl-dl)')].filter(el => el.offsetParent !== null);
+  const marks = [...document.querySelectorAll('#main .big-rail, #main .hrow, #main .letter, #main .cl-home-in > :is(section, .cl-dl)')].filter(el => el.offsetParent !== null);
   const pick = dir > 0 ? marks.find(m => m.getBoundingClientRect().top > y + 8)
     : marks.filter(m => m.getBoundingClientRect().bottom < y - 8).pop();
   if (!pick) return;
   const sec = pick.matches('.cl-home-in > *');
   const target = pick.classList.contains('letter') ? pick.nextElementSibling
     : sec ? ['.pill.primary', '.cl-deal', '.cl-news', '.cl-cap', '.tile', 'button'].map(q => pick.querySelector(q)).find(Boolean)
-    : pick.querySelector('.tile, .all-games, .line-chip');
+    : pick.querySelector('.tile, .all-games, .line-chip, [data-edit-home]');
   target?.focus({ preventScroll: true });
   pick.scrollIntoView({ block: sec ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }

@@ -136,7 +136,7 @@ function queueTrailer(appid, stage = null) {
     v.src = m.clip;
     v.addEventListener('playing', () => v.classList.add('in'), { once: true });
     v.addEventListener('error', () => v.remove(), { once: true });
-    const shade = bd.querySelector('.shade, .tag');  // the price stays on top of it
+    const shade = bd.querySelector('.shade');
     shade ? shade.before(v) : bd.append(v);
     v.play().catch(() => v.remove());
   }, 1600);

@@ -57,7 +57,7 @@ function dealCard(sg) {
       <div class="img">${storeImg(sg)}</div>
       <div class="body">
         <span class="t">${esc(sg.title)}</span>
-        <div class="flags">${sg.dlc ? '<span class="flag">DLC</span>' : ''}${isLow(sg, d) ? '<span class="flag low">Lowest ever</span>' : ''}${ownsOf(sg).length ? '<span class="flag owned">Owned</span>' : ''}${isWished(sg.id) ? '<span class="flag wish">Wishlist</span>' : ''}</div>
+        <div class="flags">${sg.dlc ? '<span class="flag">DLC</span>' : ''}${isLow(sg, d) ? '<span class="flag low">Lowest ever</span>' : ''}${ownsOf(sg).length ? '<span class="flag owned">Owned</span>' : ''}${isWished(sg.id) ? '<span class="flag wished">Wishlist</span>' : ''}</div>
         <div class="price-row"><span class="shop"><i></i>${esc(name)}</span>${priceBlock(d)}</div>
       </div>
     </button>`;
@@ -113,14 +113,16 @@ function storeHead(active, count) {
       <p class="note lhead-tools">${pricesNote()} · ${updatedLabel()}</p>
     </div>`;
 }
-// A Store game in a row: its picture with the price on it.
+// A Store game in a row: its picture, its name, and its price with a few words next to it. Nothing on the picture: the
+// game's name is in it, often right where a price would go.
+const priceLine = (d, words = '', { was = false, first = '' } = {}) => (d || words || first ? `<span class="sub">${first}${d ? `${d.cut > 0 ? `<i>-${d.cut}%</i>` : ''}${was && d.cut > 0 ? `<s>${money(d.regular)}</s>` : ''}<b>${money(d.price)}</b>` : ''}${words ? `<em>${esc(words)}</em>` : ''}</span>` : '');
 function storeTile(sg) {
-  const d = bestDeal(sg);
+  const d = bestDeal(sg), words = isLow(sg, d) && d.cut > 0 ? 'Lowest price ever' : d ? `at ${shopName(d.shop)}` : releasedText(sg);
   return `
     <button class="tile land${ownsOf(sg).length ? ' owned' : ''}" data-price="${esc(sg.id)}" data-sfocus="${esc(sg.id)}"
             aria-label="${esc(sg.title)}${d ? `, ${money(d.price)}` : ''}">
-      <span class="art">${storeImg(sg)}${d ? `<span class="tag">${d.cut > 0 ? `<i>-${d.cut}%</i>` : ''}${money(d.price)}</span>` : ''}</span>
-      <span class="cap">${esc(sg.title)}</span>
+      <span class="art">${storeImg(sg)}</span>
+      <span class="cap">${esc(sg.title)}</span>${priceLine(d, words)}
     </button>`;
 }
 const freeDate = f => f.until ? new Date(f.until * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
@@ -128,9 +130,8 @@ function freeTile(f) {
   const have = libraryTitleFor(f);
   return `
     <a class="tile land${have ? ' owned' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener" aria-label="${esc(f.title)}, free on ${esc(f.store)}">
-      <span class="art">${f.image ? `<img src="${esc(f.image)}" alt="" loading="lazy">` : `<span class="ph">${esc(initials(f.title))}</span>`}
-        <span class="tag free">${have ? 'In your library' : `Free${f.until ? ` until ${esc(freeDate(f))}` : ''}`}</span></span>
-      <span class="cap">${esc(f.title)}</span><span class="sub">${esc(f.store)}</span>
+      <span class="art">${f.image ? `<img src="${esc(f.image)}" alt="" loading="lazy">` : `<span class="ph">${esc(initials(f.title))}</span>`}</span>
+      <span class="cap">${esc(f.title)}</span><span class="sub"><i>${have ? 'In your library' : `Free${f.until ? ` until ${esc(freeDate(f))}` : ''}`}</i><em>${esc(f.store)}</em></span>
     </a>`;
 }
 const browseTile = (count, preset) => `
@@ -473,13 +474,13 @@ function renderPrice(sg) {
         ${wishBtn(sg.id, 'id="wish"')}
       </div>
     </div>
-    <div class="game-body">
+    <div class="game-body price-body">
+      <div class="pb-main">
       ${ownsOf(sg).length ? `<p class="owned-line">${ICON.folder}You own this on ${esc(ownsOf(sg).map(o => o.label).join(' and '))}.</p>` : ''}
       ${friendsLine(sg.steamAppId)}
       ${editionsHtml(sg)}
       ${facts.length ? `<p class="facts">${esc(facts.join(' · '))}</p>` : ''}
       ${(sg.tags || []).length ? `<div class="filters">${sg.tags.map(t => `<button class="line-chip genre" data-browse="genre:${esc(t)}"><i></i>${esc(t)}</button>`).join('')}</div>` : ''}
-      <div id="price-shots">${priceShotsHtml(sg)}</div>
       <section class="section">
         <h2>Every store · ${deals.length}</h2>
         ${deals.length ? `<div class="table-wrap"><table class="prices">
@@ -488,12 +489,16 @@ function renderPrice(sg) {
         : isSoon(sg) ? emptyState(ICON.tag, 'Not for sale yet', `${releasedText(sg)}. Add it to your wishlist, so you see its prices once the stores have it.`)
         : emptyState(ICON.tag, 'No store sells this right now', 'Star it and it stays on your wishlist, so you see it when a store has it.'))}
       </section>
-      <section class="section" id="price-dlc"${dlcListOf(sg.steamAppId)?.length ? '' : ' hidden'}>${dlcListOf(sg.steamAppId)?.length ? dlcRowsHtml(dlcListOf(sg.steamAppId)) : ''}</section>
-      ${moreLikeHtml(sg)}
+      <div id="price-shots">${priceShotsHtml(sg)}</div>
+      </div>
+      <div class="pb-side">
       <section class="section">
         <h2>Best price this year</h2>
         <div id="price-history">${fetchHistory ? '<p class="note">Loading price history…</p>' : historyChart(sg)}</div>
       </section>
+      <section class="section" id="price-dlc"${dlcListOf(sg.steamAppId)?.length ? '' : ' hidden'}>${dlcListOf(sg.steamAppId)?.length ? dlcRowsHtml(dlcListOf(sg.steamAppId), DLC_FIRST) : ''}</section>
+      </div>
+      ${moreLikeHtml(sg)}
       <p class="note">Prices via IsThereAnyDeal · ${updatedLabel()}</p>
     </div>`;
   $('#main').scrollTop = 0;
@@ -509,7 +514,7 @@ function renderPrice(sg) {
   if (!sg.dlc) askDlc(sg.steamAppId, () => {
     const box = $('#price-dlc'), list = dlcListOf(sg.steamAppId);
     if (!box || state.view.name !== 'price' || state.view.id !== sg.id || !list?.length) return;
-    box.innerHTML = dlcRowsHtml(list);
+    box.innerHTML = dlcRowsHtml(list, DLC_FIRST);
     box.hidden = false;
   });
   if (fetchHistory) {
@@ -683,11 +688,9 @@ function renderWishlist() {
         <p>Star games in the Store and they show up here, with the best price across every store.</p>
         <div class="btns"><button class="pill primary" data-nav="store">Browse the store</button></div>`}</section>
       ${items.length ? `<div class="rows">
-        ${sale.length ? `<section class="hrow" aria-label="On sale now"><h2>On sale now${atLow ? ` <i>${atLow} at their lowest ever</i>` : ''}</h2>
-          <div class="tiles">${sale.map(storeTile).join('')}</div></section>` : ''}
         <section class="hrow" aria-label="Your wishlist">
-          <h2>Your wishlist ${items.length > 1 ? `<span class="row-sort">${popPick('wsort', `Sort: ${WISH_SORTS[prefs.wishSort]}`, Object.entries(WISH_SORTS), prefs.wishSort)}</span>` : ''}</h2>
-          <div class="tiles">${items.map(storeTile).join('')}</div>
+          <h2>Your wishlist <i>${items.length} ${items.length === 1 ? 'game' : 'games'}${sale.length ? ` · ${sale.length} on sale${atLow ? `, ${atLow} at ${atLow === 1 ? 'its' : 'their'} lowest ever` : ''}` : ''}</i> ${items.length > 1 ? `<span class="row-sort">${popPick('wsort', `Sort: ${WISH_SORTS[prefs.wishSort]}`, Object.entries(WISH_SORTS), prefs.wishSort)}</span>` : ''}</h2>
+          <div class="tiles wrap">${items.map(storeTile).join('')}</div>
         </section>
         <p class="note wish-note">${wishNote()}</p>
       </div>` : ''}

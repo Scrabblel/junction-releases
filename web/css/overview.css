@@ -1,0 +1,61 @@
+/* ---------- a game's Overview ---------- */
+.gp-panel:has(> .over) { container: over / inline-size; }
+.over { display: grid; gap: 16px; align-items: start; max-width: 1800px; }
+.over-main, .over-side { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.over-part:empty, .over-main:not(:has(.card)) { display: none; }
+@container over (min-width: 860px) {
+  .over { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); }
+  /* Nothing for the left (a game without Steam's news and achievements): the rest spreads out. */
+  .over:not(:has(.over-main .card)) { grid-template-columns: minmax(0, 1fr); }
+  .over:not(:has(.over-main .card)) .over-side { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+}
+.over .card { backdrop-filter: none; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.card-head .link-btn { font-size: 13px; white-space: nowrap; }
+.over-news, .over-more { display: grid; gap: 6px; color: var(--ink-dim); text-decoration: none; border-radius: calc(10px * var(--round)); }
+.over-news .when { display: flex; gap: 10px; align-items: center; font-size: 12.5px; color: var(--ink-faint); }
+.over-news .when i { font-style: normal; font-weight: 700; font-size: 11px; padding: 3px 8px; border-radius: var(--pill); background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.over-news .when i.patch { background: color-mix(in srgb, var(--good) 18%, transparent); }
+.over-news b { font: 700 18px/1.25 var(--font-display); color: var(--ink); }
+.over-news .txt { font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 85ch; }
+.over-more { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: baseline; padding-top: 12px; border-top: 1px solid var(--rule); border-radius: 0; font-size: 13.5px; }
+.over-more b { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.over-more span { font-size: 12.5px; color: var(--ink-faint); }
+:is(.over-news, .over-more):hover b { text-decoration: underline; text-underline-offset: 3px; }
+:is(.over-news, .over-more):focus-visible { outline: 3px solid var(--ink); outline-offset: 6px; }
+.over-achs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 14px 28px; }
+.over-achs h3 { margin: 0 0 8px; font: 600 13px/1.2 var(--font-body); color: var(--ink-faint); }
+.over-ach { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 0; }
+.over-ach > span:nth-child(2) { display: grid; gap: 2px; min-width: 0; }
+.over-ach b { font-size: 14px; font-weight: 600; color: var(--ink); }
+.over-ach small { font-size: 12.5px; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.over-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.over-shots .shot { aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: calc(10px * var(--round)); overflow: hidden; background: var(--raised); }
+.over-shots img { width: 100%; height: 100%; object-fit: cover; display: block; transition: scale .25s; }
+.over-shots .shot:hover img { scale: 1.04; }
+.over-shots .shot:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.over-sums { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.over-sums div { display: grid; gap: 2px; }
+.over-sums b { font: 700 24px/1.1 var(--font-display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.over-sums span { font-size: 12.5px; color: var(--ink-faint); }
+.over-months { display: flex; gap: 5px; height: 84px; }
+.over-months > span { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; }
+.over-months i { display: block; height: max(2px, var(--h)); border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--ink) 24%, transparent); }
+.over-months .now i { background: var(--signal); }
+.over-months small { text-align: center; font-size: 11px; color: var(--ink-faint); }
+.over-friends { display: grid; gap: 10px; }
+.over-friends > span { display: flex; align-items: center; gap: 12px; }
+.over-friends > span > span { display: grid; gap: 1px; min-width: 0; }
+.over-friends b { font-size: 14px; font-weight: 600; color: var(--ink); }
+.over-friends small { font-size: 12.5px; color: var(--ink-faint); }
+.over-friends .r0 small { color: var(--good); font-weight: 600; }
+.over-friends .r3 .face { opacity: .6; }
+.over .card > .link-btn { justify-self: start; font-size: 13px; }
+#game-note { width: 100%; box-sizing: border-box; min-height: 92px; resize: vertical; padding: 12px 14px; border: 1px solid var(--rule); border-radius: calc(10px * var(--round)); background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); font: 14px/1.5 var(--font-body); field-sizing: content; max-height: 320px; }
+#game-note::placeholder { color: var(--ink-faint); }
+#game-note:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.over-facts { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 18px; font-size: 14px; }
+.over-facts dt { color: var(--ink-faint); }
+.over-facts dd { margin: 0; color: var(--ink); }
+html[data-style="mono"] :is(.over-shots img) { filter: grayscale(1); }
+html[data-layout="big"] .over { gap: 20px; }

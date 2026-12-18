@@ -36,7 +36,7 @@ function gameBits(t) {
   const idle = on && space >= 1e9 && (!t.lastPlayed || Date.now() / 1000 - t.lastPlayed > 60 * 864e2);
   const ach = achievementsOf(t).length > 0, media = !!mediaOf(t);
   const hasDlc = dlc.length || dlcListOf(t.steamAppId)?.length;
-  const tabs = [ach && ['ach', 'Achievements'], newsOf(t).length && ['news', 'News'], hasDlc && ['dlc', 'DLC'], (media || t.steamAppId) && ['media', 'Screenshots'], ['details', 'Details']].filter(Boolean);
+  const tabs = [['over', 'Overview'], ach && ['ach', 'Achievements'], newsOf(t).length && ['news', 'News'], hasDlc && ['dlc', 'DLC'], (media || t.steamAppId) && ['media', 'Screenshots'], ['details', 'Details']].filter(Boolean);
   if (!tabs.some(([k]) => k === state.gameTab)) state.gameTab = tabs[0][0];
   const facts = [
     t.released && releasedLabel(t.released),
@@ -65,6 +65,7 @@ function gamePanelHtml(t, b) {
   const { dlc, facts, installedCopies } = b;  // dlc: Steam's sales, until every store's prices are in
   return `
       <div class="gp-panel">
+        ${state.gameTab === 'over' ? overviewHtml(t, b) : ''}
         ${state.gameTab === 'ach' ? achievementsHtml(t) : ''}
         ${state.gameTab === 'news' ? newsHtml(t) : ''}
         ${state.gameTab === 'media' ? mediaHtml(t) : ''}
@@ -114,6 +115,7 @@ function afterGame(t, b, soft) {
   setBackdrop(a.hero || customCover(t) || a.header || a.cover || '', soft || !a.hero);
   tintGame(t);
   if (state.achGame !== t.id) { state.achGame = t.id; state.achFilter = 'all'; state.achAll = false; }
+  if (state.gameTab === 'over') fillOverview(t);
   if (state.gameTab === 'ach') fillAchievements(t);
   if (state.gameTab === 'media') fillMedia(t);
   askAchievements(t);

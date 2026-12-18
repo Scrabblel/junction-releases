@@ -189,6 +189,9 @@ a.pill { text-decoration: none; }
 .hrow h2 i { font-style: normal; font-weight: 500; font-size: 13px; color: var(--ink-faint); }
 .tiles { display: flex; gap: 14px; overflow-x: auto; padding: 10px var(--gutter-r) 14px calc(var(--gutter-l) + 16px); scroll-padding-inline: calc(var(--gutter-l) + 16px); scrollbar-width: none; scroll-snap-type: x proximity; }
 .tiles::-webkit-scrollbar { display: none; }
+/* The wishlist: all of it in view, instead of one row to scroll through. */
+.tiles.wrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 18px; overflow: visible; }
+.tiles.wrap .tile.land { width: auto; }
 /* Arrow buttons on sideways rows, for the mouse; shown while you point at the row, and only the way it can go. */
 .has-arrows { position: relative; }
 .strip-arrow { position: absolute; z-index: 3; translate: 0 -50%; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
@@ -202,6 +205,7 @@ a.pill { text-decoration: none; }
 .strip-arrow[hidden] { display: none; }
 @media (hover: none) { .strip-arrow { display: none; } }
 .rows .all-games { margin-inline: calc(var(--gutter-l) + 16px) var(--gutter-r); }
+.home-foot { display: flex; justify-content: center; margin-top: 22px; }
 .home .downloads { position: relative; z-index: 1; padding: 0 var(--gutter-r) 10px calc(var(--gutter-l) + 8px); max-width: 520px; }
 
 /* ---------- console look: tiles ---------- */
@@ -217,6 +221,8 @@ a.pill { text-decoration: none; }
 .tile .cap { font-size: 12.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tile:hover .cap, .tile:focus-visible .cap { color: var(--ink); }
 .rows .tile .cap { display: none; }
+/* No name under these covers, so the row itself leaves room for the chosen one's shadow (it cuts off what sticks out). */
+.rows .tiles:not(.wrap) { padding-bottom: 50px; margin-bottom: -36px; }
 .tile .play-hint {
   position: absolute; right: 8px; bottom: 10px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
   background: var(--go); color: var(--on-go); opacity: 0; translate: 0 4px; transition: opacity .15s, translate .15s; cursor: pointer;
@@ -230,8 +236,9 @@ a.pill { text-decoration: none; }
 
 /* ---------- console look: Library ---------- */
 .library { position: relative; min-height: 100%; }
-.library .backdrop { position: fixed; inset: 0; height: auto; opacity: .38; }
-.library .backdrop img { filter: blur(44px) saturate(1.2); scale: 1.25; }
+/* Library and Stats: a hint of the last game's colour at the top. Over the whole page it turned muddy. */
+:is(.library, .statspage) .backdrop { position: fixed; inset: 0; height: auto; opacity: var(--tint, .3); -webkit-mask-image: linear-gradient(180deg, #000, transparent 62%); mask-image: linear-gradient(180deg, #000, transparent 62%); }
+:is(.library, .statspage) .backdrop img { filter: blur(70px) saturate(.85); scale: 1.3; }
 .lib-inner { position: relative; z-index: 1; display: grid; gap: 14px; padding-block: 18px 48px; padding-left: calc(var(--gutter-l) + 16px); padding-right: var(--gutter-r); }
 .lhead { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .lhead h1 { font: 800 32px/1 var(--font-display); letter-spacing: -.02em; }
@@ -355,9 +362,6 @@ a.pill { text-decoration: none; }
 .tile.land { width: 248px; }
 .tile.land .art { aspect-ratio: 240 / 112; }
 .tile .art .ph { position: absolute; inset: 0; display: grid; place-items: center; font: 700 26px var(--font-display); color: var(--ink-faint); }
-.tile .tag { position: absolute; left: 8px; bottom: 8px; display: inline-flex; gap: 6px; align-items: center; padding: 4px 9px; border-radius: var(--pill); font: 700 12.5px/1 var(--font-body); background: rgb(0 0 0 / .72); color: #fff; backdrop-filter: blur(6px); }
-.tile .tag i { font-style: normal; color: var(--cut-on-dark, #3ddc84); }  /* on black in the light theme too */
-.tile .tag.free { background: var(--good); color: #062b14; }
 .tile.land.owned .art img { filter: saturate(.5) brightness(.75); }
 .store-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 var(--gutter-r) 0 calc(var(--gutter-l) + 16px); }
 .store-tools .lsearch { flex: 0 1 300px; }
@@ -398,8 +402,10 @@ a.pill { text-decoration: none; }
 .tile .art .lbadge i { background: rgb(0 0 0 / .7); color: #fff; backdrop-filter: blur(6px); }
 .tile:hover .art .lbadge, .tile:focus-visible .art .lbadge { opacity: 1; translate: 0 0; }
 .tile .art .line { display: none; }
-.sale { position: absolute; left: 7px; bottom: 8px; padding: 4px 8px; border-radius: var(--pill); font: 800 11px/1 var(--font-body); background: var(--good); color: #062b14; box-shadow: 0 4px 12px -4px #000; }
-.lrow .sale { position: static; margin-left: 8px; vertical-align: middle; }
+.sale { position: absolute; left: 7px; bottom: 8px; padding: 4px 8px; border-radius: var(--pill); font: 600 11px/1 var(--font-body); background: rgb(8 11 16 / .78); color: #d5dbe3; }
+.sale i { font-style: normal; font-weight: 700; color: var(--cut-on-dark, #3ddc84); }
+.lrow .sale { position: static; margin-left: 8px; vertical-align: middle; padding: 0; background: none; color: var(--ink-faint); font-size: 12px; }
+.lrow .sale i { color: var(--good); }
 .upd-flag { position: absolute; right: 7px; bottom: 8px; padding: 4px 8px; border-radius: var(--pill); font: 800 11px/1 var(--font-body); background: var(--ink); color: var(--ground); box-shadow: 0 4px 12px -4px #000; }
 .lrow .upd-flag { position: static; margin-left: 8px; vertical-align: middle; }
 .upd-note:empty { display: none; }
@@ -451,6 +457,10 @@ a.pill { text-decoration: none; }
 .gamepage { position: relative; min-height: 100%; }
 .home .backdrop, .gamepage .backdrop, .statspage .backdrop { position: fixed; inset: 0; height: auto; }
 .gamepage .backdrop img:not(.soft) { inset: 0 0 auto 0; height: auto; min-height: 50vh; object-position: 50% 0; -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent); mask-image: linear-gradient(180deg, #000 60%, transparent); }
+/* Scrolled past the picture, it goes: otherwise a strip of it stayed next to the scrollbar. */
+.gamepage .backdrop { transition: opacity .3s; }
+.app.gp-stuck .gamepage .backdrop { opacity: 0; }
+html[data-style="glass"] .app.gp-stuck .gamepage .backdrop { opacity: .5; }
 .gp-head { position: relative; z-index: 1; display: grid; gap: 14px; justify-items: start; align-content: end; max-width: 620px; min-height: clamp(360px, 58vh, 560px); box-sizing: border-box; padding: 86px var(--gutter-r) 22px calc(var(--gutter-l) + 16px); }
 .gp-head.still > * { animation: none; }
 .gp-head .back { margin-bottom: auto; padding: 9px 16px 9px 12px; font-size: 14px; }
@@ -499,7 +509,7 @@ button.dlc { border: 0; width: 100%; text-align: left; font-family: inherit; cur
 .friend > span { display: grid; gap: 1px; font-size: 12.5px; color: var(--ink-faint); }
 .friend b { color: var(--ink); font-size: 13.5px; font-weight: 600; }
 .friends-btn { position: relative; }
-.friends-btn .count { position: absolute; right: 2px; top: 2px; min-width: 16px; height: 16px; border-radius: var(--pill); background: var(--good); color: #062b14; font: 800 10px/16px var(--font-body); text-align: center; padding: 0 3px; box-sizing: border-box; }
+.friends-btn .count { position: absolute; right: 2px; top: 2px; min-width: 16px; height: 16px; border-radius: var(--pill); background: var(--good); color: var(--on-good); font: 800 10px/16px var(--font-body); text-align: center; padding: 0 3px; box-sizing: border-box; }
 .scrim.side { display: flex; justify-content: flex-end; align-items: stretch; padding: 0; }
 .friends-panel { width: min(380px, 100vw); height: 100%; box-sizing: border-box; background: var(--panel); border-left: 1px solid var(--rule); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; padding: 18px 16px; animation: slide-in .25s cubic-bezier(.2, .7, .2, 1) backwards; }
 @keyframes slide-in { from { translate: 40px 0; opacity: 0; } }
@@ -543,15 +553,14 @@ button.fp-row:hover { background: color-mix(in srgb, var(--ink) 7%, transparent)
 /* ---------- Stats in the new style ---------- */
 .app[data-view="stats"] .topbar { background: transparent; }
 .statspage { position: relative; min-height: 100%; }
-.statspage .backdrop { opacity: .38; }
-.statspage .backdrop img { filter: blur(44px) saturate(1.2); scale: 1.25; }
 .st-inner { position: relative; z-index: 1; display: grid; gap: 26px; padding: 18px var(--gutter-r) 56px calc(var(--gutter-l) + 16px); }
 .st-head h1 { font: 800 32px/1 var(--font-display); letter-spacing: -.02em; margin: 0 0 6px; }
-.statspage .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px 24px; }
+.statspage .kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px 24px; padding: 6px 0 10px; }
+@media (max-width: 1000px) { .statspage .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .statspage .kpi { background: none; border: 0; padding: 0; display: grid; gap: 4px; }
 .statspage .kpi b { font: 800 clamp(30px, 3.4vw, 44px)/1 var(--font-display); letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .statspage .kpi span { font-size: 13.5px; color: var(--ink-dim); }
-.statspage .stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 16px; }
+.statspage .stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); grid-auto-rows: 4px; gap: 0 16px; align-items: start; }
 .card { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: calc(18px * var(--round)); background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(12px); border: 1px solid var(--rule); }
 .card h2 { margin: 0; display: flex; gap: 8px; align-items: baseline; }
 .card h2 i { font-style: normal; font-weight: 500; font-size: 13px; color: var(--ink-faint); }
@@ -579,7 +588,7 @@ kbd.pad { font: 800 10.5px/1 var(--font-body); padding: 4px 6px; border-radius: 
 .pop-opt .li { width: 15px; height: 15px; color: var(--ink-dim); }
 .pop-opt[aria-pressed="true"] .li { color: var(--ink); }
 /* D10: digits line up */
-.tile .tag, .tile .sale, .tile .upd, .tile.all b, .price-now, .dlc, .meta, .play-note, .ach-strip, .ach-item .when, .fp-owns, .fp-text, .news-item .when,
+.tile .sale, .tile .upd, .tile.all b, .price-now, .dlc, .meta, .play-note, .ach-strip, .ach-item .when, .fp-owns, .fp-text, .news-item .when,
 .copy .txt, .bars, .bar-row, .kpi, .note-chip, .friends-line, .lhead h1 span, .seg b, .pop-opt b, .fsel b, .row-sort, .focus p, .cmd { font-variant-numeric: tabular-nums; }
 /* F13: news */
 .news { display: grid; gap: 10px; max-width: 860px; }

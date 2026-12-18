@@ -161,16 +161,7 @@ const SECTIONS = [
   { id: 'tags', name: 'Browse by genre' },
 ];
 const sectionById = id => SECTIONS.find(s => s.id === id);
-// Your sections, in your order, plus any that are new since you changed them (where they are in the list).
-function storeLayout() {
-  const out = (prefs.storeSections || []).filter(s => sectionById(s.id)).map(s => ({ ...s }));
-  SECTIONS.forEach((c, i) => {
-    if (out.some(s => s.id === c.id)) return;
-    const after = SECTIONS.slice(0, i).reverse().find(p => out.some(s => s.id === p.id));
-    out.splice(after ? out.findIndex(s => s.id === after.id) + 1 : 0, 0, { id: c.id, on: true });
-  });
-  return out;
-}
+const storeLayout = () => arranged(prefs.storeSections, SECTIONS);
 // Up to three games to start from: the one you played last, the one you play most, and another one you play a lot.
 // That last one changes every day, so there's something else to look at tomorrow.
 function becauseRows(s) {
@@ -218,14 +209,13 @@ function featuredGames(s) {
 // ---------- drawing it ----------
 let featured = [];
 function frontTile(sg, r) {
-  const d = bestDeal(sg), under = r.tile?.(sg) || '', now = d && (d.price === 0 ? 'Free' : money(d.price));
-  const price = d ? `${d.cut > 0 ? `<i>-${d.cut}%</i>` : ''}${d.cut > 0 && r.offer ? `<s>${money(d.regular)}</s>` : ''}${now}` : '';
+  const d = bestDeal(sg), under = r.tile?.(sg) || '', now = d && money(d.price);
   const date = r.soon && new Date(sg.released).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   return `
     <button class="tile land${r.offer ? ' offer' : ''}${ownsOf(sg).length ? ' owned' : ''}" data-price="${esc(sg.id)}" data-sfocus="${esc(sg.id)}"
             aria-label="${esc([sg.title, r.soon && releasedText(sg), now, under].filter(Boolean).join(', '))}">
-      <span class="art">${storeImg(sg)}${date ? `<span class="tag date">${esc(date)}</span>` : ''}${price ? `<span class="tag">${price}</span>` : ''}</span>
-      <span class="cap">${esc(sg.title)}</span>${under ? `<span class="sub">${esc(under)}</span>` : ''}
+      <span class="art">${storeImg(sg)}</span>
+      <span class="cap">${esc(sg.title)}</span>${priceLine(d, under, { was: r.offer, first: date ? `<u>${esc(date)}</u>` : '' })}
     </button>`;
 }
 function priceTiles(s) {

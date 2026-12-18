@@ -298,17 +298,20 @@ async function wishDlc(btn) {
   toast(on ? `Added ${sg.title} to your wishlist.` : `Removed ${sg.title} from your wishlist.`);
 }
 // A game's DLC: each opens its store page, and the star puts it on the wishlist.
-function dlcRowsHtml(list) {
+// `first`: only that many until you ask for the rest.
+const DLC_FIRST = 8;
+function dlcRowsHtml(list, first = list.length) {
+  const more = list.length > first + 2 ? list.length - first : 0;
   return `
     <h2>DLC · ${list.length}</h2>
-    <div class="dlc-list">${list.map(sg => {
+    <div class="dlc-list">${list.map((sg, i) => {
       const d = bestDeal(sg), on = isWished(sg.id);
       return `
-      <div class="dlc-row">
+      <div class="dlc-row"${more && i >= first ? ' hidden' : ''}>
         <button class="dlc" data-price="${esc(sg.id)}"><span class="n">${esc(sg.title)}</span>${d?.cut > 0 ? `<span class="cut">-${d.cut}%</span><span class="was">${money(d.regular)}</span>` : '<span class="cut"></span><span class="was"></span>'}<b>${d ? money(d.price) : 'Not for sale'}</b></button>
         <button class="pill round dlc-wish" data-wish-dlc="${esc(sg.id)}" aria-pressed="${on}" aria-label="${on ? 'Remove from wishlist' : 'Add to wishlist'}: ${esc(sg.title)}" title="${on ? 'On your wishlist' : 'Add to wishlist'}">${on ? ICON.star : ICON.starLine}</button>
       </div>`;
-    }).join('')}</div>`;
+    }).join('')}</div>${more ? `<button class="btn dlc-more" data-dlc-more>Show all ${list.length}</button>` : ''}`;
 }
 // The developer's latest Steam announcements; patch notes count as an update.
 const newsOf = t => (t && t.steamAppId && (lib.news || {})[t.steamAppId]) || [];
@@ -372,7 +375,7 @@ function paintSaleBadges() {
     const label = dlc.length ? `DLC -${dlc[0].cut}%` : series.length ? `Series -${bestDeal(series[0]).cut}%` : '';
     if (!label) continue;
     const tip = dlc.length ? `${dlc.length} DLC on sale on Steam` : `${series[0].title} is on sale`;
-    (el.querySelector('.art') || el.querySelector('.n')).insertAdjacentHTML('beforeend', `<span class="sale" title="${esc(tip)}">${esc(label)}</span>`);
+    (el.querySelector('.art') || el.querySelector('.n')).insertAdjacentHTML('beforeend', `<span class="sale" title="${esc(tip)}">${esc(label).replace(/-\d+%/, '<i>$&</i>')}</span>`);
   }
 }
 

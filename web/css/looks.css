@@ -16,7 +16,7 @@ html[data-style="glass"] :is(.ctx, .dialog, .toast, .pad-hints, .palette, .pop-p
 html[data-style="glass"] .scrim { background: rgb(4 6 10 / .45); backdrop-filter: blur(6px); }
 html[data-style="glass"] :is(.btn, .icon-btn, .seg, .pill:not(.primary)) { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .14); backdrop-filter: blur(12px); }
 html[data-style="glass"] :is(.btn, .icon-btn, .pill:not(.primary)):hover { background: rgb(255 255 255 / .18); }
-html[data-style="glass"] .library .backdrop { opacity: .62; }
+html[data-style="glass"] { --tint: .5; }
 /* A frosted pane over the left of the art, where the game's name and buttons sit, and a frosted shelf under the rows. */
 html[data-style="glass"] :is(.home, .gamepage) .backdrop::before {
   content: ""; position: absolute; inset: 0; z-index: 1; background: rgb(10 14 20 / .18); backdrop-filter: blur(26px) saturate(1.35);
@@ -38,7 +38,7 @@ html[data-style="glass"] .tile:hover .art, html[data-style="glass"] .tile:focus-
 /* Monochrome: black, white and grey. Covers are grey until you point at one; thin lines and plain type. */
 :root[data-style="mono"] {
   --ground: #0b0b0b; --panel: #111111; --raised: #171717; --raised-2: #212121; --rule: #2b2b2b;
-  --ink: #f2f2f2; --ink-dim: #a6a6a6; --ink-faint: #6c6c6c; --signal: #f2f2f2;
+  --ink: #f2f2f2; --ink-dim: #a6a6a6; --ink-faint: #6c6c6c; --signal: #f2f2f2; --on-good: #0b0b0b;
   --go: #f2f2f2; --go-deep: #dcdcdc; --on-go: #0b0b0b; --install: #f2f2f2; --install-deep: #dcdcdc; --on-install: #0b0b0b;
   --good: #f2f2f2; --cut-bg: #f2f2f2; --cut-ink: #0b0b0b;
   --line-steam: #8c8c8c; --line-epic: #8c8c8c; --line-gog: #8c8c8c; --line-ubisoft: #8c8c8c; --line-ea: #8c8c8c;
@@ -172,9 +172,6 @@ html.pad-input body, html.pad-input body * { pointer-events: none !important; }
 .deal .body { padding: 10px 2px 2px; gap: 6px; }
 .deal:hover .t, .deal:focus-visible .t { color: var(--ink); }
 .flag { font: 600 11.5px/1 var(--font-body); letter-spacing: 0; text-transform: none; }
-/* Stats: the big numbers sit in the cards' columns, two above each card. */
-.statspage .stats-grid > .kpis { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 18px; margin-bottom: 10px; }
-.statspage .kpis > div { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-inline: 18px; }
 .bars.plain .bar-row { grid-template-columns: minmax(0, 1fr) auto; }
 .bars.plain .bv { color: var(--ink-faint); }
 /* A game's achievements use the page's width: three columns on a wide window instead of two and empty space. */

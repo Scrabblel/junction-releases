@@ -154,7 +154,7 @@ const stripSizes = new ResizeObserver(entries => entries.forEach(e => updateArro
 // than fit next to each other on the screen.
 function fitSeeAll(strip) {
   const all = strip.querySelector(':scope > .tile.all[data-see]');
-  if (!all || !strip.closest('.games-home')) return;
+  if (!all || !strip.closest('.games-home, .bighome')) return;
   const games = strip.querySelectorAll(':scope > .tile:not(.all)');
   const last = games[games.length - 1];
   // Layout positions, not on-screen ones: tiles that are still sliding in would measure wrong.
@@ -168,7 +168,10 @@ function updateArrows(strip) {
   if (!prev) return;
   prev.hidden = strip.scrollLeft <= 4;
   next.hidden = strip.scrollLeft >= strip.scrollWidth - strip.clientWidth - 4;
-  prev.style.top = next.style.top = `${strip.offsetTop + strip.offsetHeight / 2}px`;
+  // At the middle of the pictures, not of the row: that has room around it for a chosen cover's shadow.
+  const art = strip.querySelector('.art'), cell = art?.closest('.tile');
+  const middle = cell ? cell.getBoundingClientRect().top - strip.getBoundingClientRect().top + art.offsetHeight / 2 : strip.offsetHeight / 2;
+  prev.style.top = next.style.top = `${strip.offsetTop + middle}px`;
 }
 function addArrows() {
   for (const strip of document.querySelectorAll('#main .tiles, #main .rail, #main .big-rail')) {

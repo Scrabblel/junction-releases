@@ -19,7 +19,7 @@
 .launch-body h1 { font: 800 clamp(36px, 5vw, 60px)/1.02 var(--font-display); letter-spacing: -.02em; text-wrap: balance; }
 .launch-says { display: flex; align-items: center; gap: 10px; font: 600 18px/1.2 var(--font-body); }
 .launch-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--signal)); animation: pulse .9s ease-in-out infinite; }
-.launch.up .launch-dot { animation: none; background: var(--ok, #3ecf8e); }
+.launch.up .launch-dot { animation: none; background: var(--good); }
 .launch-bar { width: min(340px, 70vw); height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
 .launch-bar i { display: block; width: 35%; height: 100%; border-radius: inherit; background: var(--c, var(--signal)); animation: launch-scan 1.4s cubic-bezier(.4, 0, .2, 1) infinite; }
 .launch.up .launch-bar i { width: 100%; animation: none; transition: width .3s; }
@@ -33,12 +33,10 @@ html[data-style="mono"] .launch-art { filter: grayscale(1); }
 /* While a trailer shows, the game's banner fades away under it (and comes back when the trailer stops). */
 .backdrop:has(video.trailer.in) img { opacity: 0; transition: opacity .8s ease; }
 .home .backdrop video.trailer { -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent); mask-image: linear-gradient(180deg, #000 60%, transparent); }
-.bighome .backdrop video.trailer { filter: blur(6px) saturate(1.1); scale: 1.04; }
-.bighome .backdrop video.trailer.in { opacity: .8; }
 html[data-style="mono"] .backdrop video.trailer { filter: grayscale(1); }
 
 /* ---------- Stats: cards come in one after another and their bars grow ---------- */
-.statspage.grow .stats-grid > * { animation: card-rise .55s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--n, 0) * 55ms); }
+.statspage.grow :is(.kpis, .card) { animation: card-rise .55s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--n, 0) * 55ms); }
 .statspage.grow .bar-row .bt i { transform-origin: left center; animation: bar-grow 1s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--n, 0) * 55ms + var(--i, 0) * 40ms + 120ms); }
 .statspage.grow .bars.plain .bar-row { animation: card-rise .45s ease backwards; animation-delay: calc(var(--n, 0) * 55ms + var(--i, 0) * 35ms + 120ms); }
 @keyframes card-rise { from { opacity: 0; translate: 0 14px; } }
@@ -46,7 +44,7 @@ html[data-style="mono"] .backdrop video.trailer { filter: grayscale(1); }
 
 @media (prefers-reduced-motion: reduce) {
   .launch, .launch-art, .launch-bar i, .launch-dot { animation: none; }
-  .statspage.grow *, .statspage.grow .stats-grid > * { animation: none !important; }
+  .statspage.grow *, .statspage.grow :is(.kpis, .card) { animation: none !important; }
 }
 
 /* ---------- after playing: how long, and what you unlocked ---------- */
@@ -240,19 +238,19 @@ html.pad-input .pickbar kbd { display: none; }
 .lt-nav .icon-btn { width: 32px; height: 32px; }
 .lt-nav .icon-btn:disabled { opacity: .3; pointer-events: none; }
 .lt-nodays { margin: 4px 0 14px; }
-.lt-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; height: 64px; margin-bottom: 14px; }
-.lt-months button { display: grid; grid-template-rows: 1fr auto; gap: 4px; height: 100%; padding: 4px 2px 2px; border: 0; border-radius: calc(6px * var(--round)); background: none; color: inherit; cursor: pointer; }
+.lt-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; height: 112px; }
+.lt-months button { display: grid; grid-template-rows: minmax(0, 1fr) 16px; gap: 0; height: 100%; padding: 0; border: 0; border-radius: calc(6px * var(--round)); background: none; color: inherit; cursor: pointer; }
 .lt-months button:hover, .lt-months button:focus-visible { background: var(--raised-2); outline: none; }
-.lt-months i { align-self: end; justify-self: center; width: min(100%, 22px); height: max(2px, var(--h)); border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--ink) 22%, transparent); transition: height .4s cubic-bezier(.2, .7, .2, 1); }
+.lt-months i { align-self: end; justify-self: center; width: min(72%, 34px); height: max(2px, var(--h)); border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--ink) 22%, transparent); transition: height .4s cubic-bezier(.2, .7, .2, 1); }
 .lt-months .on i { background: var(--signal); }
-.lt-months small { font-size: 10.5px; color: var(--ink-faint); }
+.lt-months small { align-self: end; font-size: 10.5px; line-height: 1.2; color: var(--ink-faint); }
 .lt-months .on small { color: var(--ink); font-weight: 600; }
 .lt-sums { display: grid; grid-template-columns: auto 1fr; gap: 28px; margin: 2px 0 16px; }
 .lt-sums div { display: grid; gap: 2px; }
 .lt-sums b { font: 700 30px/1.1 var(--font-display); letter-spacing: -.01em; }
 .lt-sums span { font-size: 13px; color: var(--ink-faint); }
 .lt-sums em { font-style: normal; font-weight: 600; }
-.lt-sums em.up { color: var(--ok, #3ecf8e); }
+.lt-sums em.up { color: var(--good); }
 .lt-sums em.down { color: var(--ink-dim, var(--ink-faint)); }
 .day-cols { display: flex; align-items: flex-end; gap: 3px; height: 92px; margin-bottom: 14px; }
 .day-cols > span { position: relative; flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; padding-bottom: 16px; }
@@ -285,7 +283,7 @@ html.pad-input .pickbar kbd { display: none; }
 .st-say { margin: 0 0 14px; color: var(--ink-dim); font-size: 14.5px; line-height: 1.45; }
 .st-say b { color: var(--ink); font-weight: 650; }
 .st-say em { font-style: normal; font-weight: 600; }
-.st-say em.up { color: var(--ok, #3ecf8e); }
+.st-say em.up { color: var(--good); }
 .wk-cols, .yoy-cols { display: flex; align-items: flex-end; gap: 8px; height: 120px; margin: 4px 0 12px; }
 .wk-cols > span, .yoy-cols > span { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
 .wk-cols i { display: block; height: max(2px, var(--h)); border-radius: 4px 4px 2px 2px; background: color-mix(in srgb, var(--ink) 22%, transparent); }
@@ -307,6 +305,46 @@ html.pad-input .pickbar kbd { display: none; }
 .ctl-split i + i { background: color-mix(in srgb, var(--ink) 22%, transparent); }
 .statspage.grow .wk-cols i, .statspage.grow .hr-cols i, .statspage.grow .yoy-cols i { animation: col-grow .7s cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--n, 0) * 55ms + 200ms); }
 @media (prefers-reduced-motion: reduce) { .statspage.grow .wk-cols i, .statspage.grow .hr-cols i, .statspage.grow .yoy-cols i { animation: none; } }
+
+/* Stats in groups; Lately is the big one, across the page. */
+.st-group { display: grid; gap: 14px; }
+.st-title { margin: 14px 0 0; font: 700 21px/1.2 var(--font-display); }
+.recent-card { grid-column: 1 / -1; padding: 24px 26px 26px; }
+.recent-card .lt-head h2 { font-size: 22px; }
+/* Two halves that read the same: numbers on top, a chart under them. The days, then the months they're part of. */
+.lt-body { display: grid; gap: 22px 0; }
+.lt-main, .lt-side { min-width: 0; display: grid; align-content: space-between; }
+.lt-side { padding-top: 22px; border-top: 1px solid var(--rule); }
+.recent-card .day-cols { margin-bottom: 0; }
+/* Both charts stand on the same line. */
+.recent-card :is(.day-cols, .lt-months) { background: linear-gradient(var(--rule), var(--rule)) 0 calc(100% - 15px) / 100% 1px no-repeat; }
+.lt-top { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.lt-top h3 { margin: 0 0 8px; font: 600 13px/1.3 var(--font-body); color: var(--ink-faint); }
+.lt-top .bars { margin: 0 -6px; }
+@media (min-width: 1000px) {
+  .lt-body { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+  .lt-main { padding-right: 32px; }
+  .lt-side { padding: 0 0 0 32px; border-top: 0; border-left: 1px solid var(--rule); }
+  .lt-top .bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; }
+  .recent-card .lt-sums { gap: 48px; justify-content: start; grid-template-columns: auto auto; }
+  .recent-card .lt-sums { margin-bottom: 26px; }
+  .recent-card .lt-sums b { font-size: 44px; color: var(--ink); }
+  .recent-card .day-cols { height: 190px; gap: 5px; }
+  .recent-card .lt-months { height: 190px; }
+}
+/* A card's (i): where its numbers come from. */
+.card-info { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; margin: -4px 0 -4px 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-faint); align-self: center; vertical-align: middle; letter-spacing: 0; text-transform: none; }
+.card h2 .card-info { margin-left: auto; }
+.card-info svg { width: 16px; height: 16px; }
+.card-info:is(:hover, :focus-visible) { color: var(--ink); outline: none; }
+.card-info:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
+.ci-tip { position: absolute; z-index: 8; top: calc(100% + 8px); right: -8px; width: max-content; max-width: min(300px, 60vw); padding: 10px 13px; border-radius: calc(10px * var(--round)); background: var(--raised-2); border: 1px solid var(--rule); box-shadow: 0 14px 34px -12px #000; color: var(--ink); font: 500 13px/1.45 var(--font-body); text-align: left; white-space: normal; visibility: hidden; opacity: 0; translate: 0 -4px; transition: opacity .15s, translate .15s, visibility .15s; pointer-events: none; }
+:is(h1, .lt-head h2) > .card-info .ci-tip { right: auto; left: -8px; }
+.card-info:hover .ci-tip { visibility: visible; opacity: 1; translate: 0 0; }
+.card-info:focus-visible .ci-tip { visibility: visible; opacity: 1; translate: 0 0; }
+.card:has(.card-info:is(:hover, :focus)) { z-index: 5; }
+html[data-style="glass"] .ci-tip { background: rgb(28 34 46 / .97); }
+html[data-style="sharp"] .card-info { clip-path: none; }
 
 /* Edit Stats */
 .dialog.edit-stats { width: min(680px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 48px)); grid-template-rows: auto auto minmax(0, 1fr) auto; }

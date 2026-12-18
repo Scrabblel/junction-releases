@@ -34,41 +34,88 @@ const SPECIAL = {
   played: ['Most played', t => !!t.playtimeMinutes, 'played'],
 };
 
-// ---------- Home: the focused game's art behind a few rows ----------
-const ROW_MAX = 14;
-function homeRows() {
-  const all = titles.filter(t => !isHidden(t));
-  const rows = [];
-  const add = (title, games, preset, extra = {}) => { if (games.length) rows.push({ title, games, preset, count: games.length, ...extra }); };
-  add('Continue playing', sorted(all.filter(SPECIAL.recent[1]), 'recent'), 'recent', { big: true });
-  const updated = all.filter(t => isInstalled(t) && latestNews(t, UPDATED_DAYS)).sort((a, b) => latestNews(b, UPDATED_DAYS).date - latestNews(a, UPDATED_DAYS).date);
-  add('Recently updated', updated, '', { news: true, note: 'This week’s patch notes and news from the developers' });
-  add('Favourites', sorted(all.filter(isFav), 'recent'), 'favs');
-  for (const c of shownCollections()) add(c.name, sorted(all.filter(t => inCollection(t, c)), 'name'), `col:${c.name}`, { note: c.rules ? `Smart collection · ${rulesSay(c.rules)}` : 'Collection' });
-  add('Most played', sorted(all.filter(t => t.playtimeMinutes), 'played'), 'played');
-  return rows;
+// ---------- the sections you chose, in your order ----------
+// `saved` is what you chose ([{id, on}], or nothing yet), `list` every section there is: yours first, plus any that are
+// new since you changed them (where they are in the list).
+function arranged(saved, list) {
+  const out = (saved || []).filter(s => list.some(c => c.id === s.id)).map(s => ({ ...s }));
+  list.forEach((c, i) => {
+    if (out.some(s => s.id === c.id)) return;
+    const after = list.slice(0, i).reverse().find(p => out.some(s => s.id === p.id));
+    out.splice(after ? out.findIndex(s => s.id === after.id) + 1 : 0, 0, { id: c.id, on: !c.off });
+  });
+  return out;
 }
+// Home in Console and Big screen: rows of covers. (Big screen starts with its big row of games, always.)
+const ROW_MAX = 14;
+const shownTitles = () => titles.filter(t => !isHidden(t));
+const friendsPlaying = () => shownTitles().filter(t => t.steamAppId && friendsIn(t.steamAppId).length)
+  .sort((a, b) => friendsIn(b.steamAppId).length - friendsIn(a.steamAppId).length);
+const updatedGames = () => shownTitles().filter(t => isInstalled(t) && latestNews(t, UPDATED_DAYS))
+  .sort((a, b) => latestNews(b, UPDATED_DAYS).date - latestNews(a, UPDATED_DAYS).date);
+const ROWS = [
+  { id: 'recent', name: 'Continue playing', about: 'Your installed games, the last played first.', preset: 'recent', games: () => sorted(shownTitles().filter(SPECIAL.recent[1]), 'recent') },
+  { id: 'friends', name: 'Friends are playing', about: 'Your games that Steam friends are in right now.', games: friendsPlaying,
+    tile: t => { const on = friendsIn(t.steamAppId); return { chip: [on.length > 1 ? `${on[0].name} and ${on.length - 1} more` : on[0].name, 'Playing now'] }; } },
+  { id: 'updated', name: 'Recently updated', about: 'Games with patch notes or news this week.', note: 'This week’s patch notes and news from the developers', games: updatedGames,
+    tile: t => { const n = latestNews(t, UPDATED_DAYS); return { tab: 'news', chip: [newsKind(n), when(n.date)] }; } },
+  { id: 'favs', name: 'Favourites', preset: 'favs', games: () => sorted(shownTitles().filter(isFav), 'recent') },
+  { id: 'played', name: 'Most played', preset: 'played', games: () => sorted(shownTitles().filter(t => t.playtimeMinutes), 'played') },
+];
+const collectionRows = () => shownCollections().map(c => ({ id: `col:${c.name}`, name: c.name, about: c.rules ? 'Smart collection' : 'Collection', preset: `col:${c.name}`,
+  note: c.rules ? `Smart collection · ${rulesSay(c.rules)}` : 'Collection', games: () => sorted(shownTitles().filter(t => inCollection(t, c)), 'name') }));
+const homeSections = () => prefs.layout === 'classic' ? CLASSIC_SECTIONS : [...(prefs.layout === 'big' ? ROWS.slice(1) : ROWS), ...collectionRows()];
+const homeLayout = () => arranged(prefs.homeSections?.[prefs.layout], homeSections());
+function homeRows() {
+  const all = homeSections();
+  return homeLayout().filter(s => s.on).map(s => all.find(r => r.id === s.id)).map(r => ({ ...r, games: r.games() })).filter(r => r.games.length);
+}
+const rowHtml = (r, i, cls = '') => `
+          <section class="hrow${cls}" style="--i:${i}" aria-label="${esc(r.name)}">
+            <h2>${esc(r.name)}${r.note ? ` <i>${esc(r.note)}</i>` : ''}</h2>
+            <div class="tiles" data-count="${r.games.length}">${r.games.slice(0, ROW_MAX).map(g => tile(g, !i && !cls, r.tile?.(g) || {})).join('')}${r.preset ? seeAll(r.games.length, r.preset) : ''}</div>
+          </section>`;
+const chooseHomeBtn = '<button class="pill" data-edit-home>Choose sections</button>';
+// Which sections Home shows; each layout's Home keeps its own.
+function homeSectionsDialog(focusSel) {
+  const save = list => {
+    prefs.homeSections = { ...prefs.homeSections, [prefs.layout]: list };
+    savePrefs();
+    redrawHome();
+  };
+  arrangeDialog({
+    title: 'Choose sections', hint: `Choose what Home shows in the ${layout().name} layout, in your order. A section without games stays hidden.`,
+    layout: homeLayout, item: id => homeSections().find(s => s.id === id), save,
+    reset: () => { save(null); toast('Home shows the sections it started with again.'); },
+    again: homeSectionsDialog,
+  }, focusSel);
+}
+function redrawHome() {
+  if (state.view.name !== 'home') return;
+  const y = scroller('home').scrollTop;
+  layout().home();
+  scroller('home').scrollTop = y;
+}
+
+// ---------- Home: the focused game's art behind a few rows ----------
 function renderHome() {
   const rows = homeRows();
-  const total = titles.filter(t => !isHidden(t)).length;
-  const first = (state.focus && findGame(state.focus)) || rows[0]?.games[0];
+  const total = shownTitles().length;
+  const first = (state.focus && findGame(state.focus)) || rows[0]?.games[0] || titles[0];
   $('#main').innerHTML = `
     <div class="home games-home measuring${state.opened.home ? '' : ' intro'}">
       <div class="backdrop" id="backdrop" aria-hidden="true"><div class="shade"></div></div>
       <section class="focus" id="focus" aria-live="polite"></section>
       <div class="downloads" id="downloads" hidden></div>
       <div class="rows">
-        ${rows.map((r, i) => `
-          <section class="hrow${i ? ' later' : ''}" style="--i:${i}" aria-label="${esc(r.title)}">
-            <h2>${esc(r.title)}${r.note ? ` <i>${esc(r.note)}</i>` : ''}</h2>
-            <div class="tiles" data-count="${r.count}">${r.games.slice(0, ROW_MAX).map(g => tile(g, r.big, r.news ? { tab: 'news', chip: [newsKind(latestNews(g, UPDATED_DAYS)), when(latestNews(g, UPDATED_DAYS).date)] } : {})).join('')}${r.preset ? seeAll(r.count, r.preset) : ''}</div>
-          </section>`).join('')}
+        ${rows.map((r, i) => rowHtml(r, i, i ? ' later' : '')).join('')}
         <section class="hrow later" style="--i:${rows.length}">
           <button class="all-games" data-see="all">
             <span class="covers">${sorted(titles.filter(g => !isInstalled(g) && g.art && g.art.cover), 'score').slice(0, 6).map(g => `<img src="${esc(g.art.cover)}" alt="" loading="lazy">`).join('')}</span>
             <span class="txt"><b>Your whole library</b><span>${total} games on ${new Set(titles.flatMap(t => t.copies.map(c => c.launcher))).size} launchers · filters, A–Z and search</span></span>
             ${ICON.chevron}
           </button>
+          <div class="home-foot">${chooseHomeBtn}</div>
         </section>
       </div>
       <button class="scroll-hint" data-expand>${ICON.chevron} More rows</button>
@@ -148,16 +195,40 @@ function setBackdrop(src, soft) {
     bd.prepend(img);
     requestAnimationFrame(() => { img.classList.add('in'); old.forEach(o => o.classList.remove('in')); });
     setTimeout(() => old.forEach(o => o.remove()), 600);
+    if (!soft) sharpBackdrop(bd, src);
   };
   img.src = src;
 }
+// On a TV or a large screen, Steam's art at its normal size (1920 wide) looks soft: the same picture in double size
+// takes its place, once you stay on the game for a moment. Not every game has one.
+const noSharp = new Set();
+function sharpBackdrop(bd, src) {
+  clearTimeout(sharpBackdrop.timer);
+  const big = src.replace(/\/library_hero\.jpg/, '/library_hero_2x.jpg');
+  if (big === src || noSharp.has(src) || innerWidth * devicePixelRatio < 2100) return;
+  sharpBackdrop.timer = setTimeout(() => {
+    if (bd.dataset.src !== src || !bd.isConnected) return;
+    const img = new Image();
+    img.alt = '';
+    img.onerror = () => noSharp.add(src);
+    img.onload = () => {
+      if (bd.dataset.src !== src || !bd.isConnected) return;
+      const old = bd.querySelector('img');
+      old ? old.after(img) : bd.prepend(img);
+      requestAnimationFrame(() => img.classList.add('in'));
+      setTimeout(() => old?.remove(), 600);
+    };
+    img.src = big;
+  }, 350);
+}
+const artOf = t => { const a = t?.art || {}; return [a.hero || customCover(t) || a.header || a.cover || '', !a.hero]; };
 
 // Pointing at a game (mouse, keyboard or controller) puts its art behind everything.
 function setFocus(t) {
   if (!t) return;
   state.focus = t.id;
   const a = t.art || {};
-  setBackdrop(a.hero || customCover(t) || a.header || a.cover || '', !a.hero);
+  setBackdrop(...artOf(t));
   const f = $('#focus');
   if (!f) return;
   const ach = achievementsOf(t)[0], news = latestNews(t);
@@ -217,7 +288,8 @@ function toneLogo(img) {
 }
 document.addEventListener('load', e => { if (e.target.matches?.('img.logo')) toneLogo(e.target); }, true);
 
-// ---------- Big screen: one row of big covers, for a TV; the game you're on is shown underneath ----------
+// ---------- Big screen: one row of big covers, for a TV, with the game you're on underneath and its art behind it ----------
+// The sections you chose are below that: scrolling or moving down brings them in.
 const BIG_MAX = 30;
 function bigGames() {
   const all = titles.filter(t => !isHidden(t));
@@ -225,16 +297,22 @@ function bigGames() {
   return [...played, ...sorted(all.filter(t => !t.lastPlayed && isInstalled(t)), 'name')].slice(0, BIG_MAX);
 }
 function renderBigHome() {
-  const games = bigGames(), total = titles.filter(t => !isHidden(t)).length;
+  const games = bigGames(), total = shownTitles().length, rows = homeRows();
   const first = games.find(g => g.id === state.focus) || games[0];
   $('#main').innerHTML = `
     <div class="bighome">
       <div class="backdrop" id="backdrop" aria-hidden="true"><div class="shade"></div></div>
-      ${games.length ? `<div class="big-rail" id="big-rail" aria-label="Your games">${games.map(g => tile(g, true)).join('')}${seeAll(total, 'all')}</div>`
-        : `<p class="empty">Junction hasn't found any games yet.</p>`}
-      <div class="big-lower">
-        <section class="focus big-info" id="focus" aria-live="polite"></section>
-        <div class="downloads" id="downloads" hidden></div>
+      <div class="big-first">
+        ${games.length ? `<div class="big-rail" id="big-rail" aria-label="Your games">${games.map(g => tile(g, true)).join('')}${seeAll(total, 'all')}</div>`
+          : `<p class="empty">Junction hasn't found any games yet.</p>`}
+        <div class="big-lower">
+          <section class="focus big-info" id="focus" aria-live="polite"></section>
+          <div class="downloads" id="downloads" hidden></div>
+        </div>
+      </div>
+      <div class="rows big-rows">
+        ${rows.map((r, i) => rowHtml(r, i, ' low')).join('')}
+        <section class="hrow home-foot">${chooseHomeBtn}</section>
       </div>
     </div>`;
   renderDownloads();
@@ -246,12 +324,8 @@ function renderBigHome() {
     behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
   // After the move: a controller's move scrolls the cover into view itself, which would stop a smooth scroll.
   rail.addEventListener('focusin', e => { const t = e.target.closest('.tile'); if (t) setTimeout(() => toStart(t, true)); });
-  // The mouse wheel moves the row sideways (there's nothing above or below it to scroll to).
-  rail.addEventListener('wheel', e => {
-    if (!e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-    e.preventDefault();
-    rail.scrollBy({ left: e.deltaY * (e.deltaMode === 1 ? 40 : 1.6) });
-  }, { passive: false });
+  // Back up in the first part of the page, all of it shows again.
+  $('.big-first').addEventListener('focusin', () => setTimeout(() => { if ($('#main').scrollTop) $('#main').scrollTo({ top: 0, behavior: lessMotion() ? 'auto' : 'smooth' }); }));
   toStart(rail.querySelector(`[data-focus="${CSS.escape(first.id)}"]`) || rail.firstElementChild, false);
 }
 

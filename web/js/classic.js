@@ -123,8 +123,19 @@ function classicNews() {
   const now = Date.now() / 1000;
   return titles.filter(x => !isHidden(x) && (isInstalled(x) || x.lastPlayed))
     .flatMap(x => newsOf(x).filter(n => now - n.date < 30 * 864e2).slice(0, 2).map(n => [x, n]))
-    .sort((p, q) => q[1].date - p[1].date).slice(0, 6);
+    .sort((p, q) => q[1].date - p[1].date)
+    .filter(([, n], i, all) => all.findIndex(([, o]) => o.title === n.title) === i).slice(0, 6);  // one post for two games (a series): once
 }
+const CLASSIC_SECTIONS = [
+  { id: 'feat', name: 'Your recent games', about: 'The big pictures at the top.' },
+  { id: 'deals', name: 'Best deals for you', about: 'Games on sale that are like the ones you play.' },
+  { id: 'friends', name: 'Friends are playing', about: 'Your games that Steam friends are in right now.' },
+  { id: 'news', name: 'News from your games', about: 'Patch notes and announcements from the developers.' },
+  { id: 'favs', name: 'Favourites', off: true },
+  { id: 'played', name: 'Played before' },
+  { id: 'wish', name: 'On sale from your wishlist' },
+  { id: 'foryou', name: 'For you in the Store', about: 'Like the games you play most.' },
+];
 function classicHomeHtml() {
   const all = titles.filter(x => !isHidden(x));
   const feat = classicFeatured();
@@ -156,27 +167,35 @@ function classicHomeHtml() {
   const dealCardHtml = sg => {
     const d = bestDeal(sg), why = dealWhy.get(sg.id);
     return `<button class="cl-deal" data-price="${esc(sg.id)}" aria-label="${esc(sg.title)}, ${esc(money(d.price))}, ${d.cut}% off">
-            <span class="img">${storeImg(sg)}<span class="cut">-${d.cut}%</span></span>
+            <span class="img">${storeImg(sg)}</span>
             <span class="nm">${esc(sg.title)}</span>
-            <span class="pr"><span class="was">${esc(money(d.regular))}</span><b>${esc(money(d.price))}</b>${isLow(sg, d) ? '<span class="low">Lowest ever</span>' : ''}</span>
+            <span class="pr"><span class="cut">-${d.cut}%</span><span class="was">${esc(money(d.regular))}</span><b>${esc(money(d.price))}</b>${isLow(sg, d) ? '<span class="low">Lowest ever</span>' : ''}</span>
             ${why ? `<span class="why">${esc(why)}</span>` : ''}
           </button>`;
   };
-  return `<section class="cl-page cl-home" id="cl-page"><div class="cl-home-in">
-        ${feat.length ? `<section class="cl-feat" id="cl-feat" aria-label="Your recent games">${classicFeatHtml()}</section>` : ''}
-        ${deals.length ? `<section class="cl-deals" aria-labelledby="cl-deals-h">
+  const caps = (title, games) => (games.length ? sec(title, '', `<div class="cl-caps">${games.slice(0, 12).map(capsule).join('')}</div>`, '<button class="link-btn" data-nav="library">Library</button>') : '');
+  const parts = {
+    feat: () => (feat.length ? `<section class="cl-feat" id="cl-feat" aria-label="Your recent games">${classicFeatHtml()}</section>` : ''),
+    friends: () => caps('Friends are playing', friendsPlaying()),
+    favs: () => caps('Favourites', sorted(all.filter(isFav), 'recent')),
+    played: () => caps(played.length ? 'Played before' : 'Installed', played.length ? played : installed),
+    deals: () => (deals.length ? `<section class="cl-deals" aria-labelledby="cl-deals-h">
           <div class="cl-sec-head"><h2 id="cl-deals-h">Best deals for you</h2><i>On sale now, like the games you play</i>
             <button class="link-btn" data-browse="sale">All deals</button></div>
           <div class="cl-deal-row">${deals.map(dealCardHtml).join('')}</div>
-        </section>` : ''}
+        </section>` : ''),
+    news: () => (news.length ? sec('News from your games', 'Patch notes and announcements from the developers', `<div class="cl-news-grid">${news.map(newsCard).join('')}</div>`) : ''),
+    wish: () => (wishSale.length ? sec('On sale from your wishlist', '', `<div class="cl-tiles land">${wishSale.map(storeTile).join('')}</div>`,
+          '<button class="link-btn" data-store-tab="wishlist">Wishlist</button>') : ''),
+    foryou: () => (forYou.length ? sec('For you in the Store', 'Like the games you play most', `<div class="cl-tiles land">${forYou.map(storeTile).join('')}</div>`,
+          '<button class="link-btn" data-store-tab="store">Store</button>') : ''),
+  };
+  const shown = homeLayout().filter(s => s.on).map(s => parts[s.id]()).filter(Boolean);
+  return `<section class="cl-page cl-home" id="cl-page"><div class="cl-home-in">
+        ${shown[0] || ''}
         <div class="downloads cl-dl" id="downloads" hidden></div>
-        ${news.length ? sec('News from your games', 'Patch notes and announcements from the developers', `<div class="cl-news-grid">${news.map(newsCard).join('')}</div>`) : ''}
-        ${played.length || installed.length ? sec(played.length ? 'Played before' : 'Installed', '', `<div class="cl-caps">${(played.length ? played : installed).map(capsule).join('')}</div>`,
-          '<button class="link-btn" data-nav="library">Library</button>') : ''}
-        ${wishSale.length ? sec('On sale from your wishlist', '', `<div class="cl-tiles land">${wishSale.map(storeTile).join('')}</div>`,
-          '<button class="link-btn" data-store-tab="wishlist">Wishlist</button>') : ''}
-        ${forYou.length ? sec('For you in the Store', 'Like the games you play most', `<div class="cl-tiles land">${forYou.map(storeTile).join('')}</div>`,
-          '<button class="link-btn" data-store-tab="store">Store</button>') : ''}
+        ${shown.slice(1).join('')}
+        <div class="home-foot">${chooseHomeBtn}</div>
       </div></section>`;
 }
 // The carousel's arrows and dots: only the carousel is drawn again, so the page stays where it is.
@@ -215,9 +234,9 @@ async function fillMedia(t) {
   if (!m || !(m.clip || m.screenshots.length)) return;
   const copy = t.copies.find(c => c.steamAppId === t.steamAppId) || t.copies[0];
   copy.media = m;
-  if (shownGame()?.id === t.id && state.gameTab === 'media') {
-    redrawHoldingPlace();
-  }
+  if (shownGame()?.id !== t.id) return;
+  if (state.gameTab === 'media') redrawHoldingPlace();
+  else overviewNews('shots');
 }
 // "In a game: FiveM", "Online", "Last online 3 days ago".
 function friendStatus(f) {

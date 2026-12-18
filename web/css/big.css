@@ -1,23 +1,28 @@
 /* ---------- Big screen ---------- */
-.bighome { position: relative; min-height: 100%; display: grid; grid-template-rows: auto auto 1fr; align-content: start; overflow: hidden; }
+.bighome { position: relative; min-height: 100%; }
+/* The first view: the row of games and the game you're on, filling the screen. */
+.big-first { position: relative; display: grid; grid-template-rows: auto 1fr; align-content: start; min-height: 100vh; }
 .bighome .backdrop { position: fixed; inset: 0; height: auto; }
-.bighome .backdrop .shade { opacity: 1; }
-.bighome .backdrop img { filter: blur(40px) saturate(1.2); scale: 1.15; }
+.bighome .backdrop img:not(.soft) { object-position: 50% 30%; }
+/* The whole picture shows; only the corner with the game's name and buttons, and the top bar, get a shade. */
+.bighome .backdrop::after { background: radial-gradient(120% 95% at 0% 100%, color-mix(in srgb, var(--ground) 96%, transparent) 22%, color-mix(in srgb, var(--ground) 76%, transparent) 46%, transparent 78%),
+  linear-gradient(180deg, color-mix(in srgb, var(--ground) 70%, transparent), transparent 22%), linear-gradient(0deg, color-mix(in srgb, var(--ground) 85%, transparent), transparent 26%); }
+.bighome .backdrop .shade { z-index: 1; opacity: 0; background: var(--ground); transition: opacity .35s ease; }
+.app.scrolled .bighome .backdrop .shade { opacity: .72; }
 .big-rail { position: relative; z-index: 1; display: flex; gap: 22px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
-  padding: 96px 72px 34px calc(var(--gutter-l) + 56px); }
+  /* A row cuts off what sticks out of it, so it's 60px taller at the bottom than it looks: room for the chosen cover's shadow. */
+  padding: 96px 72px 94px calc(var(--gutter-l) + 56px); margin-bottom: -60px; }
 .big-rail::-webkit-scrollbar { display: none; }
 /* The cover before the one you're on fades out at the edge. */
 .big-rail { -webkit-mask-image: linear-gradient(90deg, transparent calc(var(--gutter-l) + 8px), #000 calc(var(--gutter-l) + 44px)); mask-image: linear-gradient(90deg, transparent calc(var(--gutter-l) + 8px), #000 calc(var(--gutter-l) + 44px)); }
 /* As big as fits: in a short window the covers shrink, so the game's Play button stays on screen too. */
-.big-rail .tile, .big-rail .tile.big { width: clamp(108px, calc((100vh - 480px) / 1.5), 168px); flex: none; }
-@media (max-height: 760px) { .big-rail { padding-top: 84px; padding-bottom: 26px; } .big-info .logo { max-height: 100px; } }
+.big-rail .tile, .big-rail .tile.big { width: clamp(108px, calc((100vh - 516px) / 1.5), 168px); flex: none; }
+@media (max-height: 760px) { .big-rail { padding-top: 84px; padding-bottom: 86px; } .big-info .logo { max-height: 100px; } }
 .big-rail .tile .cap { display: none; }
 .big-rail .tile .art { transform-origin: 50% 60%; }
 .big-rail .tile:hover .art, .big-rail .tile:focus-visible .art { transform: scale(1.1); box-shadow: 0 0 0 3px var(--ink), 0 24px 50px -16px #000; }
 .big-rail .tile.all .art { aspect-ratio: 2 / 3; }
-/* The arrows sit at the middle of the covers, not of the row with its room for the top bar above them. */
-.bighome > .strip-arrow { margin-top: 31px; }
-.bighome > .strip-arrow.prev { left: calc(var(--gutter-l) + 12px); }
+.big-first > .strip-arrow.prev { left: calc(var(--gutter-l) + 12px); }
 .big-info { min-height: 0; max-width: 780px; align-content: start; padding: 6px var(--gutter-r) 26px calc(var(--gutter-l) + 56px); }
 .big-info h1 { font-size: clamp(40px, 4.6vw, 60px); }
 .big-info .logo { max-height: 140px; }
@@ -27,19 +32,26 @@
 /* Downloads beside the game, not below it where they'd fall off a TV's screen. */
 .big-lower { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 40px; padding-right: calc(var(--gutter-r) + 40px); min-width: 0; }
 .big-lower .big-info { flex: 1 1 auto; min-width: 0; }
-.bighome .downloads { flex: 0 1 380px; min-width: 260px; margin-top: 14px; }
+.bighome .downloads { flex: 0 1 360px; min-width: 260px; margin-top: 14px; padding: 12px 14px 14px; border-radius: var(--radius); background: color-mix(in srgb, var(--ground) 78%, transparent); }
 @media (max-width: 1000px) { .big-lower { flex-wrap: wrap; } .bighome .downloads { flex-basis: 100%; margin-left: calc(var(--gutter-l) + 56px); } }
-html[data-layout="big"] .app:is([data-view="home"]) .topbar { background: none; border-color: transparent; }
+html[data-layout="big"] .app:is([data-view="home"]):not(.scrolled) .topbar { background: none; border-color: transparent; }
+/* Out of sight until you scroll down. */
+.big-rows { gap: 30px; padding: 24px 0 70px; }
+.big-rows .hrow h2 { padding-left: calc(var(--gutter-l) + 56px); font-size: 22px; }
+.big-rows .tiles { gap: 20px; padding-left: calc(var(--gutter-l) + 56px); padding-right: 72px; scroll-padding-inline: calc(var(--gutter-l) + 56px); }
+.big-rows .tile { width: 148px; gap: 9px; }
+.big-rows .tile .cap { display: -webkit-box; font-size: 14px; }
+html[data-layout="big"] .main { scroll-padding-bottom: 80px; }
 /* A TV has no use for scroll bars (the page follows the selection), and the bar's strip showed the art behind it. */
 html[data-layout="big"] .main { scrollbar-width: none; }
 html[data-style="glass"] .big-info { flex: 0 1 auto; margin-left: calc(var(--gutter-l) + 36px); padding: 22px 26px; background: rgb(16 21 30 / .5);
   border: 1px solid var(--rule); border-radius: var(--radius); backdrop-filter: blur(26px) saturate(1.3); }
-html[data-style="mono"] .bighome .backdrop img { filter: blur(40px) grayscale(1) brightness(.7); }
+html[data-style="mono"] .bighome .backdrop img { filter: grayscale(1) brightness(.8); }
 html[data-style="sharp"] .big-rail .tile:focus-visible .art { box-shadow: 0 24px 50px -16px #000; }
 
 .classic.cl-wide { grid-template-columns: minmax(0, 1fr); }
 .cl-home { padding: 22px var(--gutter-r) 0 calc(var(--gutter-l) + 16px); }
-.cl-home-in { width: 100%; max-width: 1240px; margin: 0 auto; display: grid; gap: 30px; padding-bottom: 44px; min-width: 0; }
+.cl-home-in { width: 100%; max-width: 1560px; margin: 0 auto; display: grid; gap: 30px; padding-bottom: 44px; min-width: 0; }
 .cc-label { font: 600 11px/1 var(--font-display); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-faint); }
 .cc-btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 /* Featured: a big picture with the game's details beside it, like a store's front page. */
@@ -110,7 +122,7 @@ html[data-style="sharp"] .cl-dots button[aria-current] { background: var(--signa
 .cl-deal .img { position: relative; display: block; aspect-ratio: 460 / 215; border-radius: calc(8px * var(--round)); overflow: hidden; background: var(--raised); transition: transform .16s ease, box-shadow .16s ease; }
 .cl-deal .img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cl-deal .img .ph { position: absolute; inset: 0; display: grid; place-items: center; font: 700 22px var(--font-display); color: var(--ink-faint); }
-.cl-deal .cut { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: var(--pill); background: var(--good); color: #062b14; font: 800 13px/1.2 var(--font-body); }
+.cl-deal .cut { align-self: center; padding: 3px 7px; border-radius: calc(6px * var(--round)); background: var(--good); color: var(--on-good); font: 800 12.5px/1.2 var(--font-body); }
 .cl-deal .nm { margin-top: 4px; font-size: 13.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cl-deal .pr { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .cl-deal .pr .was { color: var(--ink-faint); text-decoration: line-through; }
