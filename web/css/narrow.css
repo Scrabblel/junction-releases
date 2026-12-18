@@ -141,6 +141,6 @@ html.win-max .win-ctl .wc-restore { display: block; }
   .games-home.intro .focus { padding-top: clamp(56px, 12vh, 100px); gap: 10px; min-height: var(--intro-h); }
   .games-home.intro .focus .logo { max-height: clamp(70px, 15vh, 150px); }
   .games-home.intro .focus .note-chip.news { display: none; }
-  .home.intro:not(.store-front) .hrow:first-child .tile { width: clamp(110px, min(13vw, 22vh), 236px); }
+  .games-home.intro .hrow:first-child .tile { width: clamp(110px, min(13vw, 22vh), 236px); }
   .home.intro .rows { padding-bottom: 34px; }
 }

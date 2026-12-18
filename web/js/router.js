@@ -32,6 +32,7 @@ async function render() {
   render.fresh = key !== render.last;  // a page just opened, not drawn again (filters, a refresh)
   if (key !== render.last) {
     render.last = key;
+    keepStrips();
     stopTrailer();
     render.dir = pageDirection(render.prev, state.view);
     main.classList.remove('enter');
@@ -120,7 +121,17 @@ function slidePage(dir) {
     el.animate(PAGE_MOVES[dir], { duration: 380, easing: 'cubic-bezier(.2, .7, .2, 1)', fill: 'backwards' });
   }
 }
-function go(view) { state.view = view; return render().then(() => { $('#main').scrollTop = 0; }); }
+function go(view) {
+  // A Store game opened from a list: Back returns to the same place, with the same game selected.
+  const was = state.view.name;
+  if (view.name === 'price' && ['store', 'wishlist', 'browse'].includes(was)) {
+    state.scroll[was] = $('#main').scrollTop;
+    const a = document.activeElement;  // not in a menu: that one was opened on a game
+    state.backFocus[was] = focusKey($('#main').contains(a) ? a : pageFocus?.isConnected ? pageFocus : null);
+  }
+  state.view = view;
+  return render().then(() => { $('#main').scrollTop = 0; });
+}
 // What scrolls on a page: Classic's Home scrolls in its own pane, every other page in #main.
 const scroller = name => (name === 'home' && $('#main .classic[data-pick="home"] #cl-page')) || $('#main');
 function open(id, from, tab, backTo) {
@@ -148,7 +159,12 @@ function leavePrice() {
   if (state.view.from === 'library') return state.view.back ? open(state.view.back, state.view.gameFrom, undefined, state.view.gameBack) : go({ name: 'library' });
   if (state.view.from === 'home') return backHome(`[data-price="${CSS.escape(state.view.id)}"]`);  // a suggestion on Classic's Home
   const to = ['wishlist', 'browse'].includes(state.view.from) ? state.view.from : 'store';
-  return go({ name: to }).then(() => { if (to === 'store') $('#main').scrollTop = state.scroll.store || 0; });
+  const id = state.view.id;
+  return go({ name: to }).then(() => {
+    $('#main').scrollTop = state.scroll[to] || 0;
+    const had = findByKey(state.backFocus[to]);
+    if (had?.dataset.price === id) had.focus({ preventScroll: true });
+  });
 }
 // Home opens at its top, like any other page (#main keeps the scroll of the page before otherwise).
 function goHome() { state.view = { name: 'home' }; return render().then(() => { scroller('home').scrollTop = 0; }); }

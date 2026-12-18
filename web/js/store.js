@@ -113,7 +113,7 @@ function storeHead(active, count) {
       <p class="note lhead-tools">${pricesNote()} · ${updatedLabel()}</p>
     </div>`;
 }
-// The Store front looks like Home: the focused game's art behind its price, and rows of games.
+// A Store game in a row: its picture with the price on it.
 function storeTile(sg) {
   const d = bestDeal(sg);
   return `
@@ -124,32 +124,30 @@ function storeTile(sg) {
     </button>`;
 }
 const freeDate = f => f.until ? new Date(f.until * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
-function freeTile(f, i) {
+function freeTile(f) {
   const have = libraryTitleFor(f);
   return `
-    <a class="tile land${have ? ' owned' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener" data-sfocus="free:${i}" aria-label="${esc(f.title)}, free on ${esc(f.store)}">
+    <a class="tile land${have ? ' owned' : ''}" href="${esc(f.url)}" target="_blank" rel="noopener" aria-label="${esc(f.title)}, free on ${esc(f.store)}">
       <span class="art">${f.image ? `<img src="${esc(f.image)}" alt="" loading="lazy">` : `<span class="ph">${esc(initials(f.title))}</span>`}
         <span class="tag free">${have ? 'In your library' : `Free${f.until ? ` until ${esc(freeDate(f))}` : ''}`}</span></span>
-      <span class="cap">${esc(f.title)}</span>
+      <span class="cap">${esc(f.title)}</span><span class="sub">${esc(f.store)}</span>
     </a>`;
 }
 const browseTile = (count, preset) => `
   <button class="tile all land" data-browse="${esc(preset)}" aria-label="See all"><span class="art"><b>${count}</b>See all</span></button>`;
 
-// Store games that match the genres you spend hours in, with the game that matches best as the reason.
-const forYouWhy = new Map();
-// With `sale`: only games with a real discount, and a bigger one counts for more. Its reasons come back as `.why`
-// (the Store's own "For you" row keeps forYouWhy).
+// Classic's Home: Store games that match the genres you spend hours in, with the played game that matches best as the
+// reason (`.why`). With `sale`: only games with a real discount, and a bigger one counts for more.
 function forYouGames({ sale = false } = {}) {
   const played = titles.filter(t => t.playtimeMinutes > 60 && !isHidden(t) && t.tags.length)
     .sort((a, b) => b.playtimeMinutes - a.playtimeMinutes).slice(0, 80);
   const w = {};
   for (const t of played) t.tags.slice(0, 8).forEach((g, i) => { w[g] = (w[g] || 0) + Math.sqrt(t.playtimeMinutes) / Math.sqrt(i + 1); });
   const top = Math.max(1, ...Object.values(w));
-  const wished = new Set(wishlistIds());
+  const wished = new Set(wishlistIds()), no = turnedDown();
   const scored = [];
   for (const sg of catalogGames()) {
-    if (ownsOf(sg).length || wished.has(sg.id) || !bestDeal(sg) || libraryTitleFor(sg)) continue;
+    if (ownsOf(sg).length || wished.has(sg.id) || no.has(sg.id) || isSoon(sg) || !bestDeal(sg) || libraryTitleFor(sg)) continue;
     if (sale && !(bestDeal(sg).cut >= 25)) continue;
     const tags = (sg.tags || []).slice(0, 8);
     if (tags.length < 3) continue;
@@ -158,8 +156,7 @@ function forYouGames({ sale = false } = {}) {
     scored.push([sg, fit * (.35 + liked) * (sale ? .5 + bestDeal(sg).cut / 100 : 1)]);
   }
   const picks = scored.sort((a, b) => b[1] - a[1]).slice(0, ROW_MAX).map(([sg]) => sg);
-  const why = sale ? new Map() : forYouWhy;
-  why.clear();
+  const why = new Map();
   for (const sg of picks) {
     const tags = (sg.tags || []).slice(0, 6);
     // The reason is the played game that shares the most of its main genres; hours only break ties.
@@ -173,78 +170,17 @@ function forYouGames({ sale = false } = {}) {
   picks.why = why;
   return picks;
 }
-function storeRows() {
-  const pick = (list, n) => list.filter(sg => sg && bestDeal(sg) && !hideOwned(sg)).slice(0, n);
-  const catalog = catalogGames();
-  const rows = [];
-  const add = (title, games, preset, count, note) => { if (games.length) rows.push({ title, games, preset, count, note }); };
-  const wishSale = wishlistIds().map(id => store.games[id]).filter(sg => bestDeal(sg)?.cut > 0)
-    .sort((a, b) => bestDeal(b).cut - bestDeal(a).cut);
-  add('Wishlist on sale', wishSale.slice(0, ROW_MAX), 'wishlist', wishSale.length);
-  const popular = [...catalog].sort((a, b) => (a.rank || 9e9) - (b.rank || 9e9));
-  add('Popular right now', pick(popular, ROW_MAX), 'popular', pick(popular, 1e9).length);
-  add('For you', forYouGames(), 'foryou', null, 'Based on what you play');
-  const sale = store.frontDeals.map(id => store.games[id]).filter(sg => bestDeal(sg)?.cut > 0);
-  add('On sale', pick(sale, ROW_MAX), 'sale', catalog.filter(sg => bestDeal(sg)?.cut > 0 && !hideOwned(sg)).length);
-  add('Top sellers on Steam', pick(store.topSellers.map(id => store.games[id]), ROW_MAX), '', null);
-  const fresh = catalog.filter(isNew).sort((a, b) => new Date(b.released) - new Date(a.released));
-  add('New releases', pick(fresh, ROW_MAX), 'new', pick(fresh, 1e9).length, 'Last six months');
-  return rows;
-}
-function renderFront() {
-  const rows = storeRows();
-  const first = (state.sfocus && (state.sfocus.startsWith('free:') || store.games[state.sfocus]) && state.sfocus) || rows[0]?.games[0]?.id;
-  let i = 0;
-  const row = (title, note, inner) => `
-    <section class="hrow${i ? ' later' : ''}" style="--i:${i++}" aria-label="${esc(title)}">
-      <h2>${esc(title)} ${note != null && note !== '' ? `<i>${esc(note)}</i>` : ''}</h2>
-      ${inner}
-    </section>`;
-  $('#main').innerHTML = `
-    <div class="home store-front measuring${state.opened.store ? '' : ' intro'}">
-      <div class="backdrop" id="backdrop" aria-hidden="true"><div class="shade"></div></div>
-      <section class="focus" id="focus" aria-live="polite"></section>
-      <div class="rows">
-        <div class="store-tools">
-          <label class="lsearch">${ICON.search}
-            <input id="store-search" type="search" placeholder="Search every store" autocomplete="off" aria-label="Search every store for a game"></label>
-          <button class="pill" data-store-tab="browse">Browse all</button>
-          <label class="check"><input type="checkbox" id="show-owned" ${prefs.showOwned ? 'checked' : ''}> Show games I own</label>
-          <span class="note">${pricesNote()} · ${updatedLabel()}</span>
-        </div>
-        ${rows.map(r => row(r.title, r.note, `<div class="tiles">${r.games.map(storeTile).join('')}${r.preset === 'wishlist'
-          ? `<button class="tile all land" data-nav="wishlist" aria-label="Open your wishlist"><span class="art"><b>${r.count}</b>Wishlist</span></button>`
-          : r.preset === 'foryou' ? '' : browseTile(r.count || 'All', r.preset)}</div>`)).join('')}
-        ${store.free.length ? row('Free to keep', 'Claim it in the store', `<div class="tiles">${store.free.map(freeTile).join('')}</div>`) : ''}
-        ${row('Browse by genre', '', `<div class="chips">${topTags(18).map(([t]) => `<button class="line-chip genre" data-browse="genre:${esc(t)}"><i></i>${esc(t)}</button>`).join('')}</div>`)}
-      </div>
-      <button class="scroll-hint" data-expand>${ICON.chevron} More rows</button>
-    </div>`;
-  if (first) setStoreFocus(first);
-  holdStorePanel();
-  sizeIntro();
-}
 function setStoreFocus(id) {
   const f = $('#focus');
-  if (!f || (state.view.name !== 'store' && state.view.name !== 'wishlist')) return;
+  if (!f || state.view.name !== 'wishlist') return;
   state.sfocus = id;
   const p = storePanel(id);
   if (!p) return;
   setBackdrop(...p.bg);
   f.innerHTML = p.html;
 }
-// What the panel above the Store's and the wishlist's rows says about a game: its HTML and the picture behind it.
+// What the panel above the wishlist's rows says about a game: its HTML and the picture behind it.
 function storePanel(id) {
-  if (id.startsWith('free:')) {
-    const fr = store.free[Number(id.slice(5))];
-    if (!fr) return null;
-    const have = libraryTitleFor(fr);
-    return { bg: [fr.image || '', true], html: `
-      <h1>${esc(fr.title)}</h1>
-      <p class="price-now">Free <span class="at">on ${esc(fr.store)}</span></p>
-      <p>${have ? `Already in your library (${esc(launcherNames(have))})` : `Yours to keep if you claim it${fr.until ? ` before ${esc(freeDate(fr))}` : ''}.`}</p>
-      <div class="btns"><a class="pill primary" href="${esc(fr.url)}" target="_blank" rel="noopener">Claim on ${esc(fr.store)}</a></div>` };
-  }
   const sg = store.games[id];
   if (!sg) return null;
   const d = bestDeal(sg), shots = sg.screenshots || [];
@@ -252,14 +188,13 @@ function storePanel(id) {
   const meta = [
     d && isLow(sg, d) ? 'Lowest price ever' : sg.historyLow ? `Lowest ever ${money(sg.historyLow.price)}` : null,
     sg.score != null && sg.scoreCount > 0 ? `${sg.score}% positive` : null,
-    sg.released ? releasedLabel(sg.released) : null,
+    releasedText(sg),
     ownsOf(sg).length ? `You own this on ${ownsOf(sg).map(o => o.label).join(', ')}` : null,
   ].filter(Boolean).join(' · ');
   return { bg: [shots[0] || sg.image || '', !shots[0]], html: `
     <h1>${esc(sg.title)}</h1>
     ${d ? `<p class="price-now">${d.cut > 0 ? `<i>-${d.cut}%</i>` : ''}${money(d.price)}${d.cut > 0 ? `<s>${money(d.regular)}</s>` : ''} <span class="at">at ${esc(shopName(d.shop))}</span></p>` : ''}
     ${meta ? `<p>${esc(meta)}</p>` : ''}
-    ${forYouWhy.has(sg.id) && state.view.name === 'store' ? `<p class="why">${esc(forYouWhy.get(sg.id))}</p>` : ''}
     ${(sg.tags || []).length ? `<p class="tags">${esc(sg.tags.slice(0, 4).join(' · '))}</p>` : ''}
     ${sg.history && sg.history.length > 1 ? `<div class="trend" title="Best price over the last year">${sparkline(sg.history)}</div>` : ''}
     ${friendsLine(sg.steamAppId)}
@@ -271,9 +206,9 @@ function storePanel(id) {
       ${wishBtn(sg.id, `data-swish="${esc(sg.id)}"`)}
     </div>` };
 }
-// The panel keeps the height of its tallest game on the page, so moving along a row never moves the rows.
+// The wishlist's panel keeps the height of its tallest game, so moving along a row never moves the rows.
 function holdStorePanel() {
-  const page = $('#focus')?.closest('.store-front, .wish-front');
+  const page = $('#focus')?.closest('.wish-front');
   if (!page || !page.querySelector('.rows')) return;
   const probe = document.createElement('section');
   probe.className = 'focus';
@@ -453,6 +388,7 @@ function presetBrowse(preset) {
   state.browse = { q: '', genres: new Set(), maxPrice: '', onSale: false, sort: 'rank', limit: 60 };
   if (preset === 'sale') { state.browse.onSale = true; }
   if (preset === 'new') { state.browse.sort = 'new'; }
+  if (preset.startsWith('under:')) state.browse.maxPrice = preset.slice(6);
   if (preset.startsWith('genre:')) state.browse.genres.add(preset.slice(6));
   go({ name: 'browse' });
 }
@@ -484,6 +420,9 @@ function editionsHtml(sg) {
       }).join('')}</div>
     </section>`;
 }
+const priceShotsHtml = sg => (sg.screenshots?.length
+  ? `<div class="media">${sg.screenshots.map((s, i) => `<button class="m shot" data-shot="${i}" aria-label="Screenshot ${i + 1}"><img src="${esc(s)}" alt="" loading="lazy"></button>`).join('')}</div>`
+  : sg.steamAppId ? `<div><a class="link-btn" href="https://store.steampowered.com/app/${esc(sg.steamAppId)}" target="_blank" rel="noopener">Screenshots and trailers on Steam ↗</a></div>` : '');
 function renderPrice(sg) {
   const deals = sg.deals, best = deals[0];
   const backTo = state.view.from === 'library' ? (findGame(state.view.back)?.name || 'Library')
@@ -494,7 +433,7 @@ function renderPrice(sg) {
   const fetchHistory = host.inApp && !sg.history;
   const facts = [
     sg.dlc && 'DLC',
-    sg.released && releasedLabel(sg.released),
+    releasedText(sg),
     sg.score != null && sg.scoreCount > 0 && `${sg.score}% positive on Steam${sg.scoreCount ? ` (${sg.scoreCount.toLocaleString('en-GB')} reviews)` : ''}`,
     sg.earlyAccess && 'Early access',
   ].filter(Boolean);
@@ -525,7 +464,7 @@ function renderPrice(sg) {
     <div class="actionbar buybar">
       <div class="play-wrap">
         ${best ? `<div class="buy-price">${best.cut > 0 ? `<span class="cut">-${best.cut}%</span><span class="was">${money(best.regular)}</span>` : ''}<span class="big-price">${money(best.price)}</span></div>
-        <span class="play-note">at ${esc(shopName(best.shop))}${lowNote ? ` · ${esc(lowNote)}` : ''}</span>` : `<span class="big-price muted">${sg.gone ? 'Not in today’s price list' : 'Not for sale right now'}</span>`}
+        <span class="play-note">at ${esc(shopName(best.shop))}${lowNote ? ` · ${esc(lowNote)}` : ''}</span>` : `<span class="big-price muted">${sg.gone ? 'Not in today’s price list' : isSoon(sg) ? releasedText(sg) : 'Not for sale right now'}</span>`}
       </div>
       <div class="buy-acts">
         ${mine ? `<button class="play" data-open="${esc(mine.id)}">${ICON.play}<span>In your library</span></button>`
@@ -540,16 +479,17 @@ function renderPrice(sg) {
       ${editionsHtml(sg)}
       ${facts.length ? `<p class="facts">${esc(facts.join(' · '))}</p>` : ''}
       ${(sg.tags || []).length ? `<div class="filters">${sg.tags.map(t => `<button class="line-chip genre" data-browse="genre:${esc(t)}"><i></i>${esc(t)}</button>`).join('')}</div>` : ''}
-      ${shots.length ? `<div class="media">${shots.map((s, i) => `<button class="m shot" data-shot="${i}" aria-label="Screenshot ${i + 1}"><img src="${esc(s)}" alt="" loading="lazy"></button>`).join('')}</div>`
-        : sg.steamAppId ? `<div><a class="link-btn" href="https://store.steampowered.com/app/${esc(sg.steamAppId)}" target="_blank" rel="noopener">Screenshots and trailers on Steam ↗</a></div>` : ''}
+      <div id="price-shots">${priceShotsHtml(sg)}</div>
       <section class="section">
         <h2>Every store · ${deals.length}</h2>
         ${deals.length ? `<div class="table-wrap"><table class="prices">
           <thead><tr><th>Store</th><th class="num">Price</th><th class="num hide-narrow">Normal</th><th class="num">Off</th><th class="num hide-narrow">Lowest here</th><th class="num"><span class="sr">Open</span></th></tr></thead>
           <tbody>${rows}</tbody></table></div>` : (sg.gone ? emptyState(ICON.tag, 'Not in today’s price list', 'Junction checks prices for the most popular games and games on sale. It stays on your wishlist, and its prices show again when it’s back in the list.')
+        : isSoon(sg) ? emptyState(ICON.tag, 'Not for sale yet', `${releasedText(sg)}. Add it to your wishlist, so you see its prices once the stores have it.`)
         : emptyState(ICON.tag, 'No store sells this right now', 'Star it and it stays on your wishlist, so you see it when a store has it.'))}
       </section>
       <section class="section" id="price-dlc"${dlcListOf(sg.steamAppId)?.length ? '' : ' hidden'}>${dlcListOf(sg.steamAppId)?.length ? dlcRowsHtml(dlcListOf(sg.steamAppId)) : ''}</section>
+      ${moreLikeHtml(sg)}
       <section class="section">
         <h2>Best price this year</h2>
         <div id="price-history">${fetchHistory ? '<p class="note">Loading price history…</p>' : historyChart(sg)}</div>
@@ -558,6 +498,14 @@ function renderPrice(sg) {
     </div>`;
   $('#main').scrollTop = 0;
   tintFrom(shots[0] || sg.image, `price:${sg.id}`);
+  loadShots(sg).then(got => {
+    const box = $('#price-shots'), hero = $('#main section.hero');
+    if (!got || !box || !hero || state.view.name !== 'price' || state.view.id !== sg.id) return;
+    box.innerHTML = priceShotsHtml(sg);
+    const img = hero.querySelector('img.bg') || hero.insertAdjacentElement('afterbegin', Object.assign(new Image(), { alt: '' }));
+    img.className = 'bg';
+    img.src = sg.screenshots[0];
+  });
   if (!sg.dlc) askDlc(sg.steamAppId, () => {
     const box = $('#price-dlc'), list = dlcListOf(sg.steamAppId);
     if (!box || state.view.name !== 'price' || state.view.id !== sg.id || !list?.length) return;
@@ -726,7 +674,7 @@ function renderWishlist() {
   };
   items.sort((a, b) => by[prefs.wishSort](a, b) || a.title.localeCompare(b.title));
   const sale = items.filter(sg => bestDeal(sg)?.cut > 0);
-  const atLow = items.filter(sg => isLow(sg, bestDeal(sg))).length;
+  const atLow = sale.filter(sg => isLow(sg, bestDeal(sg))).length;
   $('#main').innerHTML = `
     <div class="home wish-front no-intro">
       <div class="backdrop" id="backdrop" aria-hidden="true"><div class="shade"></div></div>

@@ -26,6 +26,8 @@ function moveFocus(dir) {
     return moveFocus('down');
   }
   if ($('#main .classic')) return moveClassic(dir);
+  // The Store's banner: left and right go through its games; its buttons are below.
+  if ((dir === 'left' || dir === 'right') && document.activeElement?.matches?.('#sf-feat .cl-feat-art')) return showFeature((state.sfFeat || 0) + (dir === 'left' ? -1 : 1));
   // Home and the Library: the covers and their buttons. Every other page (a game, prices, Browse, Wishlist,
   // Stats): every button, link and field you can see.
   const grid = ['home', 'library'].includes(state.view.name);
@@ -35,11 +37,11 @@ function moveFocus(dir) {
     #main .filter-panel :is(button, select, input), #main .results-bar :is(button, select), #main .btn.more, #main .empty-card button, #main .empty-state button`
     : `#main :is(button, a[href], select, input, textarea, summary, [tabindex="0"])`;
   const items = [...document.querySelectorAll(sel)]
-    .filter(el => el.offsetParent !== null && !el.disabled && !el.closest('.pop-panel') && !el.matches('.strip-arrow, [tabindex="-1"], [data-expand]'));
+    .filter(el => el.offsetParent !== null && !el.disabled && !el.closest('.pop-panel') && !el.matches('.strip-arrow, #sf-feat [data-sf-feat], [tabindex="-1"], [data-expand]'));
   const cur = document.activeElement && items.includes(document.activeElement) ? document.activeElement : null;
   // With nothing chosen yet, start on the first game rather than the search box or the Installed / All buttons.
   if (!cur) {
-    const first = items.find(el => el.matches('.tile, .lrow, .deal, .bar-row')) || items.find(el => !el.closest('.lhead') && !el.matches('input'));
+    const first = items.find(el => el.matches('.cl-feat-art, .tile, .lrow, .deal, .bar-row') && !el.closest('.more-like')) || items.find(el => !el.closest('.lhead') && !el.matches('input'));
     return (first || items[0])?.focus();
   }
   // Up and down stay in their own column: Browse's filters on the left, the results on the right.
@@ -57,7 +59,7 @@ function moveFocus(dir) {
     $('#app').classList.remove('top-hidden');
     return tab.focus();
   }
-  // On Home and the Store, moving down past the first row brings in the rest; moving up to the buttons puts them away.
+  // On Home, moving down past the first row brings in the rest; moving up to the buttons puts them away.
   const h = introPage();
   if (h && dir === 'down' && h.classList.contains('intro') && !best) {
     expandIntro();
@@ -256,6 +258,7 @@ function padPress(k) {
   if (k === 'x') {
     const el = document.activeElement?.closest?.('[data-open], [data-quick], [data-cl-pick]'), t = el && findGame(el.dataset.open || el.dataset.quick || el.dataset.clPick);
     if (t) { const r = el.getBoundingClientRect(); return contextMenu(t, r.left + 20, r.top + 20); }
+    storeMenuHere();
     return;
   }
   if (k === 'lb' || k === 'rb') {

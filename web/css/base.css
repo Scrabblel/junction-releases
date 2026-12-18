@@ -408,19 +408,6 @@ code.cmd {
 .store-search.small svg { left: 10px; width: 16px; height: 16px; }
 .facts { margin: -6px 0 0; color: var(--ink-dim); }
 
-.free-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
-.free {
-  position: relative; display: block; border-radius: var(--radius); overflow: hidden; aspect-ratio: 16 / 7; max-width: 100%;
-  background: var(--raised); box-shadow: 0 0 0 1px var(--rule); color: var(--ink); text-decoration: none;
-}
-.free img { width: 100%; height: 100%; object-fit: cover; }
-.free::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, rgb(8 11 15 / .92)); }
-.free .over { position: absolute; z-index: 1; inset: auto 14px 12px 14px; display: grid; gap: 4px; }
-.free .t { font: 700 19px/1.15 var(--font-display); color: var(--on-image); }
-.free .meta { font-size: 13px; color: var(--on-image-dim); }
-.free .meta b { color: var(--cut-ink); font-weight: 600; }
-.free:hover { box-shadow: 0 0 0 1px var(--line-epic); }
-
 .price-head { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .price-head .img { aspect-ratio: 460 / 215; max-width: 100%; border-radius: var(--radius); overflow: hidden; background: var(--raised); }
 .price-head .img img { width: 100%; height: 100%; object-fit: cover; }
@@ -580,7 +567,6 @@ code.cmd {
 .active-chip { --c: var(--signal); color: var(--ink); border-color: color-mix(in srgb, var(--signal) 50%, var(--rule)); }
 .active-chip span { color: var(--ink-faint); font-size: 14px; line-height: 1; }
 .active-chip:hover span { color: var(--ink); }
-.free.claimed img { filter: grayscale(.7) brightness(.7); }
 
 /* ---------- decluttered game page + play chooser ---------- */
 .actionbar { gap: 22px; }

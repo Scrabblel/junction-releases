@@ -65,8 +65,9 @@ def _keep_histories(fresh):
         config.write_cache(HISTORIES, saved)
 
 
-def build(games, accounts, settings=None, progress=None):
-    """Prices for the Store and Wishlist. `games` are the raw records from library.scan().
+def build(games, accounts, settings=None, progress=None, library=None):
+    """Prices for the Store and Wishlist. `games` are the raw records from library.scan(); `library` is the page's
+    list of games (with genres and play time), which decides what else the Store looks up to recommend.
 
     Returns None when there's no IsThereAnyDeal key (not your own, and none built in).
     """
@@ -77,7 +78,7 @@ def build(games, accounts, settings=None, progress=None):
     steam_keys = {str(a["steamId"]): a.get("apiKey", "") for a in steam_owned.steam_accounts(settings)}
     account_info = [dict(a, apiKey=steam_keys.get(a["steamId"], "")) for a in accounts]
     itad = stores.Itad(key, log=progress)
-    data = stores.build_store(itad, games, account_info)
+    data = stores.build_store(itad, games, account_info, taste=stores.taste_pairs(library))
 
     # A year of prices for the games people look at most; any other game loads its history when opened.
     # Not the wishlists: they can hold hundreds of games, and IsThereAnyDeal throttles long before that.
@@ -185,13 +186,14 @@ def _store_games(itad, found):
         return []
     prices = itad.prices(ids)
     try:
-        steam_of = itad.steam_for_ids(ids)
+        apps = itad.steam_for_ids(ids)
     except NET_ERRORS:
-        steam_of = {}
+        apps = {}
     try:
-        details = stores.steam_details(set(steam_of.values())) if steam_of else {}
+        details = stores.steam_details({a for ids in apps.values() for a in ids}) if apps else {}
     except (*NET_ERRORS, KeyError):
         details = {}
+    steam_of = stores.main_apps(apps, details)
     out = []
     for g in found:
         appid = steam_of.get(g["id"])

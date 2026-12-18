@@ -63,7 +63,6 @@ async function makeShortcut(t) {
 }
 function closeMenu() { const m = document.getElementById('ctx'); if (m) { m.remove(); (m.back || refocus)(); } }
 function contextMenu(t, x, y) {
-  closeMenu();
   const items = [
     [isInstalled(t) ? 'Play' : 'Install', () => startGame(t), 'strong'],
     ['Open game page', () => open(t.id)],
@@ -77,14 +76,18 @@ function contextMenu(t, x, y) {
     [isHidden(t) ? 'Show in library' : 'Hide', () => toggleHide(t)],
     ...(uninstallable(t).length ? [['Uninstall…', () => uninstallDialog(t), 'danger']] : []),
   ];
+  popMenu(t.name, items, x, y, prefs.collections.filter(c => inCollection(t, c)).length);
+}
+// A menu at a point. `items` are [label, what it does, look]; the 'indent' ones sit folded under one Collections row,
+// which says how many of them have this game (`inN`).
+function popMenu(name, items, x, y, inN = 0) {
+  closeMenu();
   const menu = document.createElement('div');
   menu.id = 'ctx';
   menu.className = 'ctx';
   menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', t.name);
-  // The collections sit folded under one row; it says how many of them have this game.
-  const inN = prefs.collections.filter(c => inCollection(t, c)).length;
-  menu.innerHTML = `<div class="ctx-title">${esc(t.name)}</div>` +
+  menu.setAttribute('aria-label', name);
+  menu.innerHTML = `<div class="ctx-title">${esc(name)}</div>` +
     items.map(([label, , kind], i) => `${kind === 'indent' && items[i - 1]?.[2] !== 'indent'
       ? `<button role="menuitem" class="ctx-group" data-ctx-group aria-expanded="false">Collections${inN ? `<b>${inN}</b>` : ''}${ICON.chevron}</button>` : ''}
       <button role="menuitem" data-ctx="${i}" class="${kind || ''}"${kind === 'indent' ? ' hidden' : ''}>${esc(label)}</button>`).join('');

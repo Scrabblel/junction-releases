@@ -95,9 +95,9 @@ async function profileMenu(page = 'main') {
     look: { title: 'Look', parent: 'prefs', items: lookRows },
     trailers: { title: 'Trailers', parent: 'prefs', items: [
       { ...prefToggle('trailers', 'Play trailers by themselves', ['Trailers won’t play by themselves anymore. A game’s clip waits for you to press play.',
-        'A moment on a game on Home or in the Store now plays its trailer behind it.'], () => { if (!prefs.trailers) { stopTrailer(); queueTrailer.appid = null; } }),
-        info: 'On Home and in the Store, resting on a game for a moment plays its short trailer behind it, without sound, and a game’s '
-          + 'Media tab plays its clip. Not in Classic, and not while you’re playing a game. When this is off, a clip waits for you to press play.' },
+        'A moment on a game on Home or in the Store now plays its trailer.'], () => { if (!prefs.trailers) { stopTrailer(); queueTrailer.appid = null; } }),
+        info: 'On Home and in the Store, resting on a game for a moment plays its short trailer, without sound, and a game’s '
+          + 'Media tab plays its clip. Not on Classic’s Home, and not while you’re playing a game. When this is off, a clip waits for you to press play.' },
       { ...prefToggle('trailersFocus', 'Only while Junction is in front', ['Trailers now also play while you’re using another window.',
         'Trailers now pause while you’re using another window.'], syncTrailers),
         info: 'Handy with Junction on a second monitor: trailers pause when you click into another window, and carry on when you come back to Junction.' },

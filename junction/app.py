@@ -187,8 +187,7 @@ class Api:
     def _enrich(self):
         base = self._lib
         lib = copy.deepcopy(base)
-        store_appids = [sg["steamAppId"] for sg in ((self._store or {}).get("games") or {}).values() if sg.get("steamAppId")]
-        library.enrich(lib, store_appids=store_appids)
+        library.enrich(lib, store_appids=self._store_appids())
         with self._swap:
             if self._lib is base:
                 self._lib = lib
@@ -728,13 +727,34 @@ class Api:
         with self._scan_lock:  # a scan already under way is waited for, not done twice
             if self._raw is None:
                 self._scan()
-        data = live_store.build(self._raw, (self._lib or {}).get("steamAccounts") or [], progress=self._progress)
+        data = live_store.build(self._raw, (self._lib or {}).get("steamAccounts") or [], progress=self._progress,
+                                library=(self._lib or {}).get("games"))
         if data and data.get("country") != config.country():
             return None  # started before the country changed: the prices for the new one are on their way
         if data:
             config.write_cache("store.json", data)
             self._store = data
+            self._friends_in_store()
         return data
+
+    def _store_appids(self):
+        """The Steam ids of the Store's games, also before the page has asked for the Store."""
+        store = self._store or config.read_cache("store.json") or {}
+        return [sg["steamAppId"] for sg in (store.get("games") or {}).values() if sg.get("steamAppId")]
+
+    def _friends_in_store(self):
+        """The Store has new games: see which friends own those too."""
+        with self._swap:
+            lib = self._lib
+            if not lib or not lib.get("friends"):
+                return
+            owners = library.friend_owners(lib["friends"], library.game_appids(lib) | set(self._store_appids()))
+            if not owners or owners == lib.get("friendOwners"):
+                return  # nothing known about friends' games yet this time: keep what there was
+            self._lib = dict(lib, friendOwners=owners)
+            current = self._lib
+        config.write_cache("library.json", current)
+        self._push("library")
 
     def _refresh_store(self):
         try:

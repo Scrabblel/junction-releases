@@ -8,7 +8,7 @@ function loadPrefs(saved) {
                      launcherOrder: LAUNCHER_ORDER.slice(), collections: [], density: 'covers', theme: 'dark',
                      layout: 'console', style: 'junction',
                      uninstalledOpen: true, showFilters: false, accountsOpen: false, playWith: {}, wishAdded: {}, wishSort: 'cut',
-                     trailers: true, trailersFocus: true, smartCollections: false, smart: [], statsCards: null };
+                     trailers: true, trailersFocus: true, smartCollections: false, smart: [], statsCards: null, storeSections: null, notInterested: [] };
   try {
     const p = Object.assign(defaults, saved || JSON.parse(localStorage.getItem(PREFS_KEY)) || {});
     for (const l of LAUNCHER_ORDER) {
@@ -69,7 +69,7 @@ const THEMES = { dark: 'Dark', light: 'Light', system: 'Match Windows' };
 const LAYOUTS = {
   console: { name: 'Console', about: 'Big covers, made for a controller', home: () => renderHome(), library: () => renderLibrary(), game: g => renderGame(g) },
   classic: { name: 'Classic', about: 'Your games in a list on the left', home: () => renderClassic(), library: () => renderClassic(), game: () => renderClassic(),
-             shown: () => (state.view.name === 'home' ? null : classicGame()) },
+             shown: () => (state.view.name === 'library' ? classicGame() : null) },
   big: { name: 'Big screen', about: 'For a TV: full screen, big covers in one row', home: () => renderBigHome(), library: () => renderLibrary(), game: g => renderGame(g) },
 };
 const STYLES = {

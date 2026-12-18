@@ -104,7 +104,7 @@ function launchSeesGame() {
   l.timer = setTimeout(() => { if (launching === l) hideLaunch(); }, 1100);
 }
 
-// ---------- trailers: a moment on a game plays its trailer behind the page (Home and the Store) ----------
+// ---------- trailers: a moment on a game plays its trailer, behind Home or in the game's own picture in the Store ----------
 const trailerMedia = new Map();
 const mediaFor = appid => {
   if (!trailerMedia.has(appid)) trailerMedia.set(appid, host.media(appid).catch(() => null));
@@ -114,19 +114,21 @@ const anyGamePlaying = () => Object.values(state.running).some(r => r?.state ===
 // Trailers play while the window can be seen, and (unless you turn it off) only while Junction is the window you're
 // using: with Junction on a second monitor they stop moving while you work in something else.
 const trailersMayPlay = () => !document.hidden && (!prefs.trailersFocus || document.hasFocus());
-function queueTrailer(appid) {
+// `stage`: the picture it plays in; without one, behind the page.
+function queueTrailer(appid, stage = null) {
   clearTimeout(queueTrailer.timer);
   queueTrailer.appid = appid;
   const want = appid ? `${render.last}:${appid}` : '';
-  if (want === queueTrailer.want && $('#backdrop video.trailer')) return;
+  if (want === queueTrailer.want && stage === queueTrailer.stage && $('video.trailer')) return;
   queueTrailer.want = want;
+  queueTrailer.stage = stage;
   stopTrailer();
-  if (!appid || !host.inApp || !prefs.trailers || lessMotion() || prefs.layout === 'classic') return;
+  if (!appid || !host.inApp || !prefs.trailers || lessMotion() || (prefs.layout === 'classic' && !stage)) return;
   queueTrailer.timer = setTimeout(async () => {
     const m = await mediaFor(String(appid));
-    const bd = $('#backdrop');
+    const bd = stage || $('#backdrop');
     // Not while a game is being played (it needs the computer more), or the window is out of sight.
-    if (!m?.clip || !bd || queueTrailer.want !== want || anyGamePlaying() || !trailersMayPlay()) return;
+    if (!m?.clip || !bd?.isConnected || queueTrailer.want !== want || queueTrailer.stage !== stage || anyGamePlaying() || !trailersMayPlay()) return;
     const v = document.createElement('video');
     v.className = 'trailer';
     v.muted = true; v.loop = true; v.playsInline = true;
@@ -134,7 +136,7 @@ function queueTrailer(appid) {
     v.src = m.clip;
     v.addEventListener('playing', () => v.classList.add('in'), { once: true });
     v.addEventListener('error', () => v.remove(), { once: true });
-    const shade = bd.querySelector('.shade');
+    const shade = bd.querySelector('.shade, .tag');  // the price stays on top of it
     shade ? shade.before(v) : bd.append(v);
     v.play().catch(() => v.remove());
   }, 1600);
@@ -149,9 +151,9 @@ function stopTrailer() {
 function syncTrailers() {
   const ok = trailersMayPlay(), videos = document.querySelectorAll('video.trailer, video.clip[data-auto]');
   for (const v of videos) ok ? v.play().catch(() => {}) : v.pause();
-  if (ok && !$('#backdrop video.trailer') && queueTrailer.appid && queueTrailer.want?.startsWith(`${render.last}:`)) {
+  if (ok && !$('video.trailer') && queueTrailer.appid && queueTrailer.want?.startsWith(`${render.last}:`)) {
     queueTrailer.want = '';
-    queueTrailer(queueTrailer.appid);
+    queueTrailer(queueTrailer.appid, queueTrailer.stage);
   }
 }
 document.addEventListener('visibilitychange', syncTrailers);

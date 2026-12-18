@@ -262,6 +262,22 @@ def add_launcher_playtime(games):
             g["lastPlayed"] = max(g.get("lastPlayed") or 0, last or 0) or None
 
 
+_friends_games = {}  # {friend id: {appid, ...}} from the last time Steam told
+
+
+def friend_owners(friends, appids):
+    """{"appid": [place in `friends`, ...]}: which friends own each of these games."""
+    wanted, owners = set(appids), {}
+    for i, fr in enumerate(friends or []):
+        for a in wanted & _friends_games.get(fr["id"], set()):
+            owners.setdefault(str(a), []).append(i)
+    return owners
+
+
+def game_appids(lib):
+    return {int(g["steamAppId"]) for g in lib["games"] if g.get("steamAppId")}
+
+
 def add_extras(lib, settings=None, inline=web_uri, store_appids=(), progress=None):
     """DLC on sale, Steam friends and your own profile pictures (also used by tools/export_extras.py)."""
     settings = settings if settings is not None else config.load_settings()
@@ -283,18 +299,16 @@ def add_extras(lib, settings=None, inline=web_uri, store_appids=(), progress=Non
     for a in lib.get("steamAccounts") or []:
         pic = (mine.get(str(a["steamId"])) or {}).get("avatar")
         a["avatar"] = (inline(pic) if inline else pic) if pic else None
-    wanted = {int(g["steamAppId"]) for g in games if g.get("steamAppId")} | {int(a) for a in store_appids}
+    mine = game_appids(lib)
     for fr in friends or []:
         if inline and fr["avatar"]:
             fr["avatar"] = inline(fr["avatar"])
-        fr["owns"] = sum(1 for a in owned.get(fr["id"], ()) if a in wanted)
-    owners = {}
-    for i, fr in enumerate(friends or []):
-        for a in owned.get(fr["id"], ()):
-            if a in wanted:
-                owners.setdefault(str(a), []).append(i)
+        fr["owns"] = len(mine & set(owned.get(fr["id"], ())))
     if friends is not None:
-        lib["friends"], lib["friendOwners"] = friends, owners
+        _friends_games.clear()
+        _friends_games.update({f: set(appids or ()) for f, appids in owned.items()})
+        lib["friends"] = friends
+        lib["friendOwners"] = friend_owners(friends, mine | {int(a) for a in store_appids})
 
 
 def add_news(lib):

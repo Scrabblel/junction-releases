@@ -82,10 +82,9 @@ document.addEventListener('click', e => {
   if (t.dataset.nav === 'home') return goHome();
   if (t.dataset.nav) return go({ name: t.dataset.nav });
   if (t.dataset.wishDlc) return wishDlc(t);
-  // A DLC on a store page opens its own, and Back returns to the game's.
-  if (t.dataset.price && state.view.name === 'price' && t.closest('.dlc-list')) return go({ name: 'price', id: t.dataset.price, from: 'price', up: { ...state.view } });
+  // A DLC or a similar game on a store page opens its own, and Back returns to the game you came from.
+  if (t.dataset.price && state.view.name === 'price' && t.closest('.dlc-list, .more-like')) return go({ name: 'price', id: t.dataset.price, from: 'price', up: { ...state.view } });
   if (t.dataset.price) {
-    if (state.view.name === 'store') state.scroll.store = $('#main').scrollTop;
     if (state.view.name === 'home') state.scroll.home = scroller('home').scrollTop;
     // From a game page, Back on the store page returns to that game.
     if (state.view.name === 'game') return go({ name: 'price', id: t.dataset.price, from: 'library', back: state.view.id, gameFrom: state.view.from, gameBack: state.view.back });
@@ -117,6 +116,13 @@ document.addEventListener('click', e => {
   if ('achMore' in t.dataset) { state.achAll = true; return fillAchievements(shownGame()); }
   if (t.dataset.clPick) return classicPick(t.dataset.clPick);
   if (t.dataset.clFeat) return classicFeat(Number(t.dataset.clFeat));
+  if (t.dataset.sfFeat) return showFeature(Number(t.dataset.sfFeat));
+  if (t.dataset.sfwish) {
+    wishToggle(store.games[t.dataset.sfwish]);
+    const btn = $('#sf-feat .wish-btn');
+    if (isWished(t.dataset.sfwish)) popStar(btn);
+    return btn?.focus({ preventScroll: true });
+  }
   if (t.dataset.clFilter) { state.clFilter = t.dataset.clFilter; return refreshClassicList(); }
   if ('revealName' in t.dataset) {
     const txt = t.closest('.txt');
@@ -283,15 +289,17 @@ function offGame(e) {
   // The mouse moving off a game, but not the page scrolling under a mouse you aren't using.
   if (e.type !== 'focusin' && (lastInput !== 'mouse' || document.documentElement.classList.contains('pad-input'))) return;
   clearTimeout(pointTimer);
-  if (queueTrailer.appid || $('#backdrop video.trailer')) queueTrailer(null);
+  if (queueTrailer.appid || $('video.trailer')) queueTrailer(null);
 }
 function onPoint(e) {
   const sel = e.target.closest?.('[data-sfocus]');
   if (sel && (state.view.name === 'store' || state.view.name === 'wishlist')) {
     clearTimeout(pointTimer);
     return pointTimer = setTimeout(() => {
+      const appid = store.games[sel.dataset.sfocus]?.steamAppId;
+      if (state.view.name === 'store') return sel.isConnected && queueTrailer(appid, sel.querySelector('.sf-stage, .art'));
       if (sel.dataset.sfocus !== state.sfocus) setStoreFocus(sel.dataset.sfocus);
-      queueTrailer(store.games[sel.dataset.sfocus]?.steamAppId);
+      queueTrailer(appid);
     }, e.type === 'focusin' ? 0 : 90);
   }
   const el = e.target.closest?.('[data-focus]');
@@ -312,10 +320,19 @@ document.addEventListener('mouseout', e => { if (!e.relatedTarget && e.isTrusted
 document.addEventListener('contextmenu', e => {
   const el = e.target.closest('[data-open], [data-cl-pick]');  // a cover or row, or a game in Classic's list
   const t = el && findGame(el.dataset.open || el.dataset.clPick);
-  if (!t) return;
+  const sg = !t && store?.games[e.target.closest('[data-price]')?.dataset.price];  // or a Store game
+  if (!t && !sg) return;
   e.preventDefault();
-  contextMenu(t, e.clientX, e.clientY);
+  t ? contextMenu(t, e.clientX, e.clientY) : storeMenu(sg, e.clientX, e.clientY, e.target);
 });
+// The Store's menu from the keyboard or a controller, on the Store game that's selected.
+function storeMenuHere() {
+  const el = document.activeElement?.closest?.('[data-price]'), sg = store?.games[el?.dataset.price];
+  if (!sg) return false;
+  const r = el.getBoundingClientRect();
+  storeMenu(sg, r.left + 20, r.top + 20, el);
+  return true;
+}
 // Scrolling the page closes the right-click menu; scrolling inside the menu itself doesn't.
 addEventListener('scroll', e => { if (!(e.target instanceof Element && e.target.closest('#ctx'))) closeMenu(); }, true);
 addEventListener('toggle', e => { if (e.target.matches?.('details.tech')) state.techOpen = e.target.open; }, true);
@@ -405,6 +422,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
     const el = document.activeElement?.closest?.('[data-open]'), t = el && findGame(el.dataset.open);
     if (t) { e.preventDefault(); const r = el.getBoundingClientRect(); return contextMenu(t, r.left + 20, r.top + 20); }
+    if (storeMenuHere()) return e.preventDefault();
   }
   if (e.key === 'Escape') return stepBack();
   // The keyboard's own Back and Forward keys, and Alt+← / Alt+→ as in a browser.
@@ -512,7 +530,7 @@ function focusKey(el) {
   if (!el || el === document.body || !$('#app').contains(el)) return null;
   let sel = null;
   if (el.id) sel = `#${CSS.escape(el.id)}`;
-  else for (const a of ['data-focus', 'data-sfocus', 'data-open', 'data-price', 'data-menu', 'data-quick', 'data-cl-pick', 'data-cl-filter', 'data-swish', 'data-nav', 'data-game-tab', 'data-update', 'data-see', 'data-browse', 'data-scope', 'data-pop', 'data-line', 'data-line-clear', 'data-density', 'data-shop', 'data-genre', 'data-unlib', 'data-unfilter']) {
+  else for (const a of ['data-focus', 'data-sfocus', 'data-sf-feat', 'data-sfwish', 'data-open', 'data-price', 'data-menu', 'data-quick', 'data-cl-pick', 'data-cl-filter', 'data-swish', 'data-nav', 'data-game-tab', 'data-update', 'data-see', 'data-browse', 'data-scope', 'data-pop', 'data-line', 'data-line-clear', 'data-density', 'data-shop', 'data-genre', 'data-unlib', 'data-unfilter']) {
     const v = el.getAttribute(a);
     if (v != null) { sel = `${el.closest('#focus') ? '#focus ' : ''}${el.tagName.toLowerCase()}[${a}="${CSS.escape(v)}"]`; break; }
   }

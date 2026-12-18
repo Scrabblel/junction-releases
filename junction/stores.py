@@ -8,8 +8,8 @@ Genres, release dates and reviews come from Steam's store API instead, 50 games 
 build_store() returns the shape web/index.html's Store and Wishlist pages read:
     {fetchedAt, currency, shops: {id: name}, games: {itadId: game}, catalog: [itadId],
      frontDeals: [itadId], topSellers: [itadId], free: [...], wishlist: [{id, from: [steamId]}],
-     wishlistAccounts}
-where game = {id, title, image, steamAppId, rank, tags, released, score, scoreCount, earlyAccess,
+     wishlistAccounts, upcoming: [itadId]}
+where game = {id, title, image, steamAppId, rank, tags, released, score, scoreCount, earlyAccess, soon (not out yet),
               historyLow: {price, shop}, owned: [{launcher, label}],
               deals: [{shop, price, regular, cut, url, storeLow}] cheapest first}
 """
@@ -160,16 +160,16 @@ class Itad:
         return _remembered("steam", appids, ask)
 
     def steam_for_ids(self, itad_ids):
-        """{ITAD id: steam appid} for games sold on Steam."""
+        """{ITAD id: [steam appids]} for games sold on Steam. Some have more than one: a demo, a server, an old edition."""
         def ask(itad_ids):
             out = {}
             for chunk in _chunks(itad_ids, 200):
                 for itad_id, shop_ids in self._request(f"/lookup/shop/{STEAM_SHOP}/id/v1", body=chunk).items():
                     apps = [s for s in shop_ids or [] if s.startswith("app/")]
                     if apps:
-                        out[itad_id] = int(apps[0].split("/")[1])
+                        out[itad_id] = [int(s.split("/")[1]) for s in apps[:12]]
             return out
-        return _remembered("steamOf", itad_ids, ask)
+        return _remembered("steamApps", itad_ids, ask)
 
     def ids_for_titles(self, titles):
         def ask(titles):
@@ -197,31 +197,121 @@ class Itad:
 _tag_names = {}
 
 
+def _load_tags():
+    tags = get_json("https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english")
+    _tag_names.update({t["tagid"]: t["name"] for t in tags["response"]["tags"]})
+
+
 def steam_details(appids, tag_count=8):
     """{appid: {name, tags, released, score, scoreCount, earlyAccess}} from Steam's store API."""
     if not _tag_names:
-        tags = get_json("https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english")
-        _tag_names.update({t["tagid"]: t["name"] for t in tags["response"]["tags"]})
+        _load_tags()
     out = {}
     request = {"include_tag_count": tag_count, "include_release": True, "include_reviews": True}
     for item in steam_items(appids, request):
         reviews = (item.get("reviews") or {}).get("summary_filtered") or {}
-        released = (item.get("release") or {}).get("steam_release_date")
+        release = item.get("release") or {}
+        released = release.get("steam_release_date")
         out[item["appid"]] = {
             "name": item.get("name") or "",
             "tags": [_tag_names[t] for t in item.get("tagids") or [] if t in _tag_names],
             "released": datetime.fromtimestamp(released, timezone.utc).date().isoformat() if released else None,
             "score": reviews.get("percent_positive"), "scoreCount": reviews.get("review_count"),
-            "earlyAccess": bool(item.get("is_early_access")),
+            "earlyAccess": bool(item.get("is_early_access")), "soon": bool(release.get("is_coming_soon")),
             "isGame": item.get("type") == 0,  # not hardware, software or a demo
         }
     return out
+
+
+def main_apps(apps, details):
+    """{id: appid} out of {id: [appids]}: the game itself, not its demo or server. That's the one people review."""
+    def reviewed(a):
+        d = details.get(a, {})
+        return d.get("isGame", False), d.get("scoreCount") or 0
+    return {i: max(ids, key=reviewed) for i, ids in apps.items()}
 
 
 def steam_top_sellers(country):
     """App ids of Steam's current top sellers in this country."""
     data = get_json(f"https://store.steampowered.com/api/featuredcategories?cc={country.lower()}&l=english")
     return list(dict.fromkeys(i["id"] for i in data.get("top_sellers", {}).get("items", []) if i.get("id")))
+
+
+# Steam's own orders for its store lists: what's popular now, what sells, what's on people's wishlists.
+BY_TREND, BY_SALES, BY_WISHLISTS = 10, 11, 12
+ADULT = {3, 4}  # Steam's content marks for adults-only and frequent nudity
+
+
+def _steam_query(country, sort, filters, count=50, data=None):
+    """Games from Steam's store list, in one of the orders above. No key needed. Adults-only games are left out."""
+    query = {"query": {"start": 0, "count": count, "sort": sort,
+                       "filters": {"type_filters": {"include_games": True}, **filters}},
+             "context": {"language": "english", "country_code": country}, "data_request": data or {}}
+    url = ("https://api.steampowered.com/IStoreQueryService/Query/v1/?input_json="
+           + urllib.parse.quote(json.dumps(query)))
+    return [i for i in get_json(url).get("response", {}).get("store_items") or []
+            if i.get("appid") and i.get("type") == 0 and not ADULT & set(i.get("content_descriptorids") or [])]
+
+
+# Tags that say how a game is played or sold, not what kind of game it is.
+BROAD_TAGS = {"Singleplayer", "Multiplayer", "Co-op", "Online Co-Op", "Local Co-Op", "Local Multiplayer", "Split Screen",
+              "Action", "Adventure", "Indie", "Casual", "Free to Play", "Early Access", "Controller", "VR", "2D", "3D",
+              "Third Person", "First-Person", "Great Soundtrack", "Atmospheric", "PvP", "PvE", "Competitive",
+              "Team-Based", "Funny", "Violent", "Gore", "Nudity", "Sexual Content", "Mature", "Classic", "eSports",
+              "Multiple Endings", "Female Protagonist", "Moddable", "Simulation", "Colorful", "Cute", "Difficult"}
+TASTE_GAMES, TASTE_PAIRS, TASTE_MAX = 30, 10, 320
+
+
+def taste_pairs(library):
+    """The kinds of game you play most, as pairs of Steam genres: [("Racing", "Driving"), ...]. `library` is the page's
+    list of games, with tags and play time."""
+    played = sorted((g for g in library or [] if g.get("tags") and (g.get("playtimeMinutes") or 0) >= 120),
+                    key=lambda g: -g["playtimeMinutes"])[:TASTE_GAMES]
+    pairs = []
+    for g in played:
+        pair = tuple(t for t in g["tags"] if t not in BROAD_TAGS)[:2]
+        if pair and not any(set(pair) == set(p) for p in pairs):
+            pairs.append(pair)
+    return pairs[:TASTE_PAIRS]
+
+
+def steam_for_taste(pairs, country):
+    """App ids of popular games of these kinds, a few of each kind in turn."""
+    if pairs and not _tag_names:
+        _load_tags()
+    ids = {name: i for i, name in _tag_names.items()}
+    lists = []
+    for pair in pairs:
+        tags = [ids[t] for t in pair if t in ids]
+        if not tags:
+            continue
+        try:
+            found = _steam_query(country, BY_TREND, {"released_only": True,
+                                                     "tagids_must_match": [{"tagids": [str(t)]} for t in tags]})
+        except NET_ERRORS:
+            continue
+        lists.append([i["appid"] for i in found])
+    out = []
+    for row in range(50):
+        out += [found[row] for found in lists if row < len(found)]
+    return list(dict.fromkeys(out))[:TASTE_MAX]
+
+
+SOON_MAX = 30
+
+
+def steam_upcoming(country):
+    """App ids of the games people look forward to most, with a release date. Steam's lists have a tail of unknown
+    games, so a game counts when it's near the top of at least two of them."""
+    seen, score = {}, {}
+    for sort in (BY_TREND, BY_SALES, BY_WISHLISTS):
+        for n, item in enumerate(_steam_query(country, sort, {"coming_soon_only": True}, data={"include_release": True})):
+            release = item.get("release") or {}
+            if release.get("coming_soon_display") != "date_full" or not release.get("steam_release_date"):
+                continue
+            seen[item["appid"]] = seen.get(item["appid"], 0) + 1
+            score[item["appid"]] = score.get(item["appid"], 0) + 1 / (n + 5)
+    return sorted((a for a, n in seen.items() if n > 1), key=lambda a: -score[a])[:SOON_MAX]
 
 
 def steam_wishlist(steamid, key=""):
@@ -313,9 +403,10 @@ def _owned_label(g, account_names):
     return LAUNCHERS.get(g["launcher"], g["launcher"])
 
 
-def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600):
+def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600, taste=()):
     """Everything the Store and Wishlist pages need. `library_games` and `accounts` come from
-    launchers.find_all() + steam_owned.add_accounts(), so deals can be matched to what you own."""
+    launchers.find_all() + steam_owned.add_accounts(), so deals can be matched to what you own.
+    `taste` is taste_pairs(): popular games of those kinds join the catalogue, so there's enough to recommend."""
     log = itad.log
     account_names = {a["steamId"]: a["name"] for a in accounts}
 
@@ -361,27 +452,46 @@ def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600
         sellers = {}
     steam_of.update({i: a for a, i in sellers.items()})
     top_sellers = list(dict.fromkeys(sellers.values()))
-    browsable = list(dict.fromkeys(catalog + front + top_sellers + list(wished)))
+    log("Finding games like the ones you play, and what's coming")
+    yours, soon = [], []
+    try:
+        new = [a for a in steam_for_taste(taste, itad.country) if a not in by_appid]
+        found = itad.ids_for_steam(new) if new else {}
+        steam_of.update({i: a for a, i in found.items()})
+        yours = [i for i in dict.fromkeys(found[a] for a in new if a in found) if i not in owned]
+    except (*NET_ERRORS, KeyError, ValueError):
+        pass  # the Store works without them
+    try:
+        coming = steam_upcoming(itad.country)
+        found = itad.ids_for_steam(coming) if coming else {}
+        steam_of.update({i: a for a, i in found.items()})
+        soon = list(dict.fromkeys(found[a] for a in coming if a in found))  # some are in the catalogue already
+    except (*NET_ERRORS, KeyError, ValueError):
+        pass
+    browsable = list(dict.fromkeys(catalog + front + top_sellers + yours + list(wished)))
     for itad_id, gs in owned.items():
         if gs[0].get("artAppId"):
             steam_of.setdefault(itad_id, int(gs[0]["artAppId"]))
 
     # Steam app ids for everything, then genres, release dates and reviews from Steam.
     log("Looking up genres, release dates and reviews on Steam")
-    steam_of.update(itad.steam_for_ids([i for i in browsable if i not in steam_of]))
-    details = steam_details({steam_of[i] for i in browsable if i in steam_of})
+    apps = itad.steam_for_ids([i for i in browsable if i not in steam_of])
+    details = steam_details({steam_of[i] for i in browsable + soon if i in steam_of} | {a for ids in apps.values() for a in ids})
+    steam_of.update(main_apps(apps, details))
     # Steam's top sellers include hardware like the Steam Deck; keep games only.
     top_sellers = [i for i in top_sellers if details.get(steam_of.get(i), {}).get("isGame")]
-    browsable = list(dict.fromkeys(catalog + front + top_sellers + list(wished)))
-    pictures = steam_art([steam_of[i] for i in browsable if i in steam_of and i not in games])
+    soon = [i for i in soon if details.get(steam_of.get(i), {}).get("soon")]
+    browsable = list(dict.fromkeys(catalog + front + top_sellers + yours + list(wished)))
+    pictures = steam_art([steam_of[i] for i in browsable + soon if i in steam_of and i not in games])
     rank = {itad_id: n for n, itad_id in enumerate(catalog, 1)}
-    for itad_id in browsable:
+    for itad_id in browsable + soon:
         appid = steam_of.get(itad_id)
         det = details.get(appid, {})
         g = games.setdefault(itad_id, {"id": itad_id, "title": det.get("name", ""),
                                        "image": pictures.get(appid, {}).get("header")})
         g.update(steamAppId=appid, rank=rank.get(itad_id), tags=det.get("tags", []), released=det.get("released"),
-                 score=det.get("score"), scoreCount=det.get("scoreCount"), earlyAccess=det.get("earlyAccess", False))
+                 score=det.get("score"), scoreCount=det.get("scoreCount"), earlyAccess=det.get("earlyAccess", False),
+                 **({"soon": True} if det.get("soon") else {}))
     # Owned games outside the catalogue, so a search can tell you "you already own this".
     for itad_id, gs in owned.items():
         if itad_id not in games:
@@ -410,5 +520,5 @@ def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600
     currency = next((x["price"]["currency"] for p in prices.values() for x in p.get("deals") or []), None)
     return {"fetchedAt": int(time.time()), "currency": currency or "USD", "country": itad.country,
             "shops": {str(k): v for k, v in FIRST_PARTY.items()}, "games": games, "frontDeals": front,
-            "catalog": browsable, "topSellers": top_sellers, "free": unique_free,
+            "catalog": browsable, "topSellers": top_sellers, "upcoming": soon, "free": unique_free,
             "wishlist": [{"id": i, "from": f} for i, f in wished.items()], "wishlistAccounts": wishlist_accounts}

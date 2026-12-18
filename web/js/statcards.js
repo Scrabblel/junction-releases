@@ -300,21 +300,32 @@ function controllerCard(s) {
 
 // ---------- Edit Stats: switch cards on and off, move them, and change their choices ----------
 function editStatsDialog(focusSel) {
-  const layout = statLayout();
+  arrangeDialog({
+    title: 'Edit Stats', hint: 'Choose the cards Stats shows, in your order. Some have a choice, such as the time they cover.',
+    layout: statLayout, item: cardById, save: l => { saveLayout(l); render(); },
+    reset: () => { prefs.statsCards = null; savePrefs(); render(); toast('Stats shows the cards it started with again.'); },
+    again: editStatsDialog,
+  }, focusSel);
+}
+// A list to switch on and off and put in order: Stats' cards and the Store's sections. `o.item(id)` is {name, about,
+// opts, pinned (always first, so it has no arrows)}; `o.again` opens the dialog again with the selection on focusSel.
+function arrangeDialog(o, focusSel) {
+  const layout = o.layout(), first = layout.findIndex(s => !o.item(s.id).pinned);
   $('#layer').innerHTML = `
     <div class="scrim" id="scrim">
       <div class="dialog edit-stats" role="dialog" aria-modal="true" aria-labelledby="es-title">
-        <h2 id="es-title">Edit Stats</h2>
-        <p class="hint">Choose the cards Stats shows, in your order. Some have a choice, such as the time they cover.</p>
+        <h2 id="es-title">${esc(o.title)}</h2>
+        <p class="hint">${esc(o.hint)}</p>
         <ol class="es-list">${layout.map((s, i) => {
-          const c = cardById(s.id);
+          const c = o.item(s.id);
           return `<li class="${s.on ? '' : 'off'}">
             <button class="es-switch" role="switch" aria-checked="${!!s.on}" data-es-on="${s.id}"><span class="pm-switch" aria-hidden="true"></span><span><b>${esc(c.name)}</b>${c.about ? `<small>${esc(c.about)}</small>` : ''}</span></button>
             <span class="es-opts">${Object.keys(c.opts || {}).map(k => `<button class="pill small" data-es-opt="${s.id}:${k}" aria-label="${esc(`${c.name}: ${OPT_LABELS[k](cardOpt(s, k))}. Press to change.`)}">${esc(OPT_LABELS[k](cardOpt(s, k)))}</button>`).join('')}</span>
-            <span class="es-move"><button class="icon-btn" data-es-up="${s.id}" aria-label="Move ${esc(c.name)} up"${i === 0 ? ' disabled' : ''}>${ICON.back}</button><button class="icon-btn" data-es-down="${s.id}" aria-label="Move ${esc(c.name)} down"${i === layout.length - 1 ? ' disabled' : ''}>${ICON.chevron}</button></span>
+            <span class="es-move">${c.pinned ? '' : `<button class="icon-btn" data-es-up="${s.id}" aria-label="Move ${esc(c.name)} up"${i === first ? ' disabled' : ''}>${ICON.back}</button><button class="icon-btn" data-es-down="${s.id}" aria-label="Move ${esc(c.name)} down"${i === layout.length - 1 ? ' disabled' : ''}>${ICON.chevron}</button>`}</span>
           </li>`;
         }).join('')}</ol>
         <div class="row-btns">
+          ${o.extra ? `<button class="btn" id="es-extra">${esc(o.extra.label)}</button>` : ''}
           <button class="btn" id="es-reset">Back to how it was</button>
           <button class="btn primary" id="es-done">Done</button>
         </div>
@@ -322,7 +333,9 @@ function editStatsDialog(focusSel) {
     </div>`;
   closeOnScrim();
   $('#es-done').onclick = () => closeLayer();
-  $('#es-reset').onclick = () => { prefs.statsCards = null; savePrefs(); render(); editStatsDialog('#es-reset'); toast('Stats shows the cards it started with again.'); };
+  // The dialog is drawn again in the same layer as the toast, so the toast is put back on top of it.
+  $('#es-reset').onclick = () => { o.reset(); const said = $('#layer .toast'); o.again('#es-reset'); if (said) $('#layer').append(said); };
+  if (o.extra) $('#es-extra').onclick = () => o.extra.run();
   // Arrow keys move over the switches, choices and arrows, as a controller does.
   $('.edit-stats').onkeydown = e => {
     const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
@@ -331,14 +344,14 @@ function editStatsDialog(focusSel) {
   $('.edit-stats').onclick = e => {
     const b = e.target.closest('[data-es-on], [data-es-opt], [data-es-up], [data-es-down]');
     if (!b || b.disabled) return;
-    const list = statLayout();
+    const list = o.layout();
     let sel;
     if (b.dataset.esOn) {
       const s = list.find(x => x.id === b.dataset.esOn);
       s.on = !s.on;
       sel = `[data-es-on="${s.id}"]`;
     } else if (b.dataset.esOpt) {
-      const [id, key] = b.dataset.esOpt.split(':'), s = list.find(x => x.id === id), vals = cardById(id).opts[key];
+      const [id, key] = b.dataset.esOpt.split(':'), s = list.find(x => x.id === id), vals = o.item(id).opts[key];
       s[key] = vals[(vals.indexOf(cardOpt(s, key)) + 1) % vals.length];
       sel = `[data-es-opt="${id}:${key}"]`;
     } else {
@@ -346,12 +359,11 @@ function editStatsDialog(focusSel) {
       [list[i], list[j]] = [list[j], list[i]];
       sel = `[data-es-${b.dataset.esUp ? 'up' : 'down'}="${id}"]`;
       // At the top or the bottom, the other arrow keeps the selection.
-      if ((b.dataset.esUp && j === 0) || (b.dataset.esDown && j === list.length - 1)) sel = `[data-es-${b.dataset.esUp ? 'down' : 'up'}="${id}"]`;
+      if ((b.dataset.esUp && j === first) || (b.dataset.esDown && j === list.length - 1)) sel = `[data-es-${b.dataset.esUp ? 'down' : 'up'}="${id}"]`;
     }
-    saveLayout(list);
-    render();
+    o.save(list);
     const scroll = $('.es-list')?.scrollTop;
-    editStatsDialog(sel);
+    o.again(sel);
     if (scroll != null) $('.es-list').scrollTop = scroll;
   };
   ((focusSel && $(focusSel)) || $('.es-list button'))?.focus({ preventScroll: !!focusSel });

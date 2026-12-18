@@ -78,7 +78,7 @@ function renderHome() {
   sizeIntro();
 }
 
-// ---------- Home and Store open on their first row; scrolling down brings in the rest ----------
+// ---------- Home opens on its first row; scrolling down brings in the rest ----------
 const introPage = () => $('#main > .home:not(.no-intro)');
 // The focus panel fills the screen above the first row, so that row sits at the bottom.
 function sizeIntro() {

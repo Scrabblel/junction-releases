@@ -277,7 +277,7 @@ a.pill { text-decoration: none; }
 .lib-hint { margin-top: 8px; }
 .list-view { border-radius: calc(12px * var(--round)); }
 
-/* ---------- console look: Home and Store open on one row, scrolling brings in the rest ---------- */
+/* ---------- console look: Home opens on one row, scrolling brings in the rest ---------- */
 .home .backdrop { position: fixed; inset: 0; height: auto; }
 .backdrop img { object-position: 50% 50%; }
 /* Wide game art is shown whole, as wide as the screen and anchored to the top, fading out below,
@@ -294,11 +294,10 @@ a.pill { text-decoration: none; }
 .games-home .focus { min-height: max(clamp(300px, 46vh, 460px), var(--focus-h, 0px)); }
 .games-home.intro .focus, .games-home.leaving .focus { min-height: max(var(--intro-h, calc(100vh - 320px)), var(--focus-h, 0px)); }
 .games-home .focus h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .06em; }
-/* The Store and the wishlist do the same, with the tallest game on the page measured (holdStorePanel). */
-:is(.store-front, .wish-front) .focus { min-height: max(clamp(300px, 46vh, 460px), var(--focus-h, 0px)); }
-:is(.store-front, .wish-front) .focus { max-width: 700px; }  /* room for Compare, Buy at Microsoft Store and the wishlist star on one line */
-.store-front.intro .focus, .store-front.leaving .focus { min-height: max(var(--intro-h, calc(100vh - 320px)), var(--focus-h, 0px)); }
-:is(.store-front, .wish-front) .focus h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .06em; }
+/* The wishlist does the same, with the tallest game on the page measured (holdStorePanel). */
+.wish-front .focus { min-height: max(clamp(300px, 46vh, 460px), var(--focus-h, 0px)); }
+.wish-front .focus { max-width: 700px; }  /* room for Compare, Buy at Microsoft Store and the wishlist star on one line */
+.wish-front .focus h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .06em; }
 .games-home .focus .meta { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
 .games-home .focus .ach-strip { flex-wrap: nowrap; overflow: hidden; }
 .home.intro .rows { padding-bottom: 46px; }
@@ -311,11 +310,8 @@ a.pill { text-decoration: none; }
 .scroll-hint svg { width: 14px; height: 14px; rotate: 90deg; }
 .home:not(.intro) .scroll-hint { display: none; }
 /* Home's first row starts with big covers and shrinks to the normal size when the other rows come in. */
-.home:not(.store-front) .hrow:first-child .tile { transition: width .6s cubic-bezier(.2, .7, .2, 1); }
-.home.intro:not(.store-front) .hrow:first-child .tile, .home.leaving:not(.store-front) .hrow:first-child .tile { width: clamp(150px, min(13vw, 27vh), 236px); }
-/* The Store's first row (after the search bar) does the same with its wide images. */
-.store-front .rows > .hrow:nth-child(2) .tile { transition: width .6s cubic-bezier(.2, .7, .2, 1); }
-.store-front.intro .rows > .hrow:nth-child(2) .tile { width: clamp(248px, min(21vw, 40vh), 380px); }
+.games-home .hrow:first-child .tile { transition: width .6s cubic-bezier(.2, .7, .2, 1); }
+.games-home:is(.intro, .leaving) .hrow:first-child .tile { width: clamp(150px, min(13vw, 27vh), 236px); }
 .home.measuring .tile, .home.measuring .focus { transition: none !important; }
 
 /* Achievement icons come from a few sprite sheets. */
@@ -360,7 +356,7 @@ a.pill { text-decoration: none; }
 .tile.land .art { aspect-ratio: 240 / 112; }
 .tile .art .ph { position: absolute; inset: 0; display: grid; place-items: center; font: 700 26px var(--font-display); color: var(--ink-faint); }
 .tile .tag { position: absolute; left: 8px; bottom: 8px; display: inline-flex; gap: 6px; align-items: center; padding: 4px 9px; border-radius: var(--pill); font: 700 12.5px/1 var(--font-body); background: rgb(0 0 0 / .72); color: #fff; backdrop-filter: blur(6px); }
-.tile .tag i { font-style: normal; color: var(--good); }
+.tile .tag i { font-style: normal; color: var(--cut-on-dark, #3ddc84); }  /* on black in the light theme too */
 .tile .tag.free { background: var(--good); color: #062b14; }
 .tile.land.owned .art img { filter: saturate(.5) brightness(.75); }
 .store-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 var(--gutter-r) 0 calc(var(--gutter-l) + 16px); }
