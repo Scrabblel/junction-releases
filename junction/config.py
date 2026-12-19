@@ -23,7 +23,7 @@ import time
 import zlib
 
 APP_NAME = "Junction"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 HOME = os.environ.get("JUNCTION_HOME")
 SETTINGS_DIR = HOME or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), APP_NAME)
 SETTINGS_FILE = os.path.join(SETTINGS_DIR, "settings.json")
