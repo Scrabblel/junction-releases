@@ -48,8 +48,13 @@ def _request(method, url, headers, body=None):
     req = urllib.request.Request(url, data=data, method=method, headers={
         "Ubi-AppId": APP_ID, "User-Agent": UA, "Accept": "application/json", "Content-Type": "application/json",
         "Origin": "https://connect.ubisoft.com", "Referer": "https://connect.ubisoft.com/", **headers})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 401 and headers.get("Authorization", "").startswith("Ubi_v1"):
+            _tickets.clear()  # this ticket ran out early: the next ask gets a new one
+        raise
 
 
 def _said(answer):
@@ -106,6 +111,7 @@ def login_from_storage(text):
 
 
 def _keep(remember, user, name):
+    _tickets.clear()
     signins.put("ubisoft", {"refresh": remember, "user": user, "name": name})
 
 
@@ -165,21 +171,41 @@ def sign_in(open_window):
                 pass
 
 
+TICKET_FOR = 3600     # seconds a ticket is used again (Ubisoft's work for about three hours)
+ASKED_TOO_MUCH = 300  # seconds no new ticket is asked after Ubisoft's "too many requests"
+_tickets = {}         # {(user, app id): (until, ticket, session id, user id)}
+_no_tickets_until = 0
+
+
 def _access(app_id=APP_ID):
-    """(ticket, session id, user id) from the saved sign-in. Raises SignInError (and marks it) when it has run out."""
+    """(ticket, session id, user id) from the saved sign-in. Raises SignInError (and marks it) when it has run out.
+    One ticket is used for an hour: Ubisoft soon answers "too many requests" to asking a new one each time."""
+    global _no_tickets_until
     with _lock:
         saved = signins.get("ubisoft")
         if not saved or saved.get("expired"):
             raise SignInError("Not signed in to Ubisoft.")
+        slot = (saved["user"], app_id)
+        hit = _tickets.get(slot)
+        if hit and time.time() < hit[0]:
+            return hit[1:]
+        if time.time() < _no_tickets_until:
+            raise urllib.error.HTTPError(SESSIONS_URL, 429, "Too Many Requests (asking again later)", None, None)
         try:
             s = _session(saved["refresh"], app_id)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                _no_tickets_until = time.time() + ASKED_TOO_MUCH
+            raise
         except SignInError:
             signins.put_if_same("ubisoft", saved["refresh"], dict(saved, expired=True))
             raise
         if s.get("rememberMeTicket") and s["rememberMeTicket"] != saved["refresh"]:
             # Only if you didn't sign out (or in again) while this was under way.
             signins.put_if_same("ubisoft", saved["refresh"], dict(saved, refresh=s["rememberMeTicket"]))
-    return s["ticket"], s.get("sessionId"), s.get("userId") or saved["user"]
+        got = s["ticket"], s.get("sessionId"), s.get("userId") or saved["user"]
+        _tickets[slot] = (time.time() + TICKET_FOR, *got)
+    return got
 
 
 GRAPHQL_URL = "https://public-ubiservices.ubi.com/v1/profiles/me/uplay/graphql"
@@ -406,4 +432,5 @@ def achievement_list(product, name):
 
 
 def sign_out():
+    _tickets.clear()
     signins.put("ubisoft", None)

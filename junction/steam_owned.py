@@ -22,6 +22,10 @@ GAME_TYPES = {0, 14}
 STEAMID64_BASE = 76561197960265728
 
 
+class KeyRefused(ValueError):
+    """Steam answered, and the key or the profile's privacy is the problem."""
+
+
 def owned_games(key, steamid):
     url = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?" + urllib.parse.urlencode({
         "key": key, "steamid": steamid, "include_appinfo": 1, "include_played_free_games": 1, "format": "json"})
@@ -29,11 +33,11 @@ def owned_games(key, steamid):
         response = get_json(url, timeout=30).get("response", {})
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
-            raise ValueError("Steam turned down the API key. Check it was copied completely.") from None
+            raise KeyRefused("Steam turned down the API key. Check it was copied completely.") from None
         raise
     if "games" not in response:
         # Steam answers with an empty response when the profile's game details are private.
-        raise ValueError("Steam returned no games. Make the key on this same account, "
+        raise KeyRefused("Steam returned no games. Make the key on this same account, "
                          "or set the profile's Game details to Public.")
     # The API also lists test branches and region copies ("Rust - Staging Branch").
     # Drop what the store calls something other than a game; keep delisted games it no longer knows.
@@ -68,6 +72,15 @@ def remembered_games(steamid, look_up=True):
     return games
 
 
+def last_known(steamid):
+    """The account's games as the last scan had them, in the same shape as owned_games(), for when Steam doesn't
+    answer. The play time is of all owners together, so it's `known` (a lowest value) and not added up."""
+    library = config.read_cache("library.json") or {}
+    return [{"appid": g["steamAppId"], "name": g["name"], "known": (g.get("playtimeMinutes") or 0, g.get("lastPlayed") or 0)}
+            for g in library.get("games") or []
+            if g.get("launcher") == "steam" and g.get("steamAppId") and steamid in (g.get("owners") or [])]
+
+
 def steam_accounts(settings=None):
     """The Steam accounts that count: the ones listed in the settings, in the user's order, then every other account
     Steam remembers on this PC that wasn't removed in Junction (without a key: it borrows one, or reads this PC)."""
@@ -97,6 +110,7 @@ def add_accounts(games, settings=None):
     """
     steam = {g["artAppId"]: g for g in games if g["launcher"] == "steam"}
     totals = {}  # appid -> [minutes played on all accounts, last played]
+    known = {}  # the same from the last scan, for accounts Steam didn't answer about
     summaries = []
     accounts = steam_accounts(settings)
     # Any key can read any profile whose game details are public, so an account without
@@ -109,11 +123,14 @@ def add_accounts(games, settings=None):
         try:
             owned = owned_games(key, steamid) if key else remembered_games(steamid)
         except NET_ERRORS as e:
-            summary["error"], summary["source"] = str(e), "pc"
-            try:
-                owned = remembered_games(steamid)
-            except NET_ERRORS:  # offline: keep the play time of the games installed here, nothing else
-                owned = [o for o in remembered_games(steamid, look_up=False) if o["appid"] in steam]
+            summary["error"] = str(e)
+            owned = [] if isinstance(e, KeyRefused) else last_known(steamid)
+            if not owned:
+                summary["source"] = "pc"
+                try:
+                    owned = remembered_games(steamid)
+                except NET_ERRORS:  # offline: keep the play time of the games installed here, nothing else
+                    owned = [o for o in remembered_games(steamid, look_up=False) if o["appid"] in steam]
 
         for o in owned:
             appid, name = o["appid"], o.get("name") or ""
@@ -130,12 +147,15 @@ def add_accounts(games, settings=None):
                 steam[appid] = g
             if steamid not in g["owners"]:
                 g["owners"].append(steamid)
+            if "known" in o:
+                known[appid] = o["known"]
             t = totals.setdefault(appid, [0, 0])
             t[0] += o.get("playtime_forever") or 0
             t[1] = max(t[1], o.get("rtime_last_played") or 0)
 
     for appid, (minutes, last) in totals.items():
         g = steam[appid]
+        minutes, last = (max(a, b) for a, b in zip((minutes, last), known.get(appid, (0, 0))))
         g["playtimeMinutes"] = max(g["playtimeMinutes"] or 0, minutes) or None
         g["lastPlayed"] = max(g["lastPlayed"] or 0, last) or None
     games.sort(key=lambda g: g["name"].lower())

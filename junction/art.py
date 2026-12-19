@@ -5,11 +5,17 @@ Steam's store search and only accept a match whose name is the same once tradema
 signs, punctuation and edition labels are stripped, so a sequel never gets borrowed art.
 """
 import json
+import logging
 import re
+import threading
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
 from . import config
+
+log = logging.getLogger("junction")
 
 UA = {"User-Agent": "Junction/0.1 (personal game launcher)"}
 CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/{file}"
@@ -36,9 +42,62 @@ def normalize(name):
     return re.sub(r"\s+", " ", n).strip()
 
 
-def get_json(url, timeout=15):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
-        return json.loads(r.read())
+STEAM_API = "https://api.steampowered.com/"
+BLOCKED_FOR = 15 * 60           # seconds nothing is asked after Steam refuses this connection altogether
+SLOW_DOWN = (60, 15 * 60)       # seconds one kind of question waits after "too many requests": at first, at most
+_steam_waits = {}               # {"" (everything) or a kind like "ISteamNews/GetNewsForApp": (until, seconds)}
+_waits_lock = threading.Lock()
+
+
+def steam_blocks(e):
+    """Is this error Steam refusing every request from this connection for a while, rather than an answer about one
+    account, key or game? Those come from Steam itself, a block from the network in front of it."""
+    return (isinstance(e, urllib.error.HTTPError) and e.code == 403
+            and "akamai" in ((e.headers or {}).get("Server") or "").lower())
+
+
+def steam_paused(kind=None):
+    """Seconds until Junction asks Steam's Web API again (about this kind of question, or None: about all of them
+    that wait). 0 when nothing waits."""
+    now, waits = time.time(), dict(_steam_waits)
+    return max([0] + [until - now for k, (until, _) in waits.items() if kind is None or k in ("", kind)])
+
+
+def _slow_down(kind, e):
+    """Steam said to stop asking: this kind of question waits a minute, and longer each time it happens again."""
+    kind = "" if steam_blocks(e) else kind
+    with _waits_lock:
+        if steam_paused(kind):  # several questions are under way at once; the first one to hear it counts
+            return
+        wait = min(max(_steam_waits.get(kind, (0, 0))[1] * 2, SLOW_DOWN[0]), SLOW_DOWN[1]) if kind else BLOCKED_FOR
+        _steam_waits[kind] = (time.time() + wait, wait)
+    log.warning("Steam: HTTP %s for %s, asking again in %d min", e.code, kind or "everything", wait // 60)
+
+
+def get_json(url, timeout=15, others_wait=True):
+    """The JSON at this address. Asked too much, Steam's Web API first refuses one kind of question for a moment, then
+    this whole connection for longer. Going on asking only makes that worse, so those questions wait. While they do,
+    this raises HTTPError 429, never the 403 that means a wrong key. `others_wait=False`: a "too many requests" here
+    says nothing about the next question (Steam always answers it for some people's profiles)."""
+    if not url.startswith(STEAM_API):
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+            return json.loads(r.read())
+    kind = "/".join(url[len(STEAM_API):].split("/")[:2])
+    busy = urllib.error.HTTPError(STEAM_API + kind, 429, "Steam doesn't want more requests for now", None, None)
+    if steam_paused(kind):
+        raise busy
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+            data = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        if e.code != 429 and not steam_blocks(e):
+            raise
+        if others_wait or e.code != 429:
+            _slow_down(kind, e)
+        raise busy from None
+    if kind in _steam_waits and not steam_paused(kind):
+        _steam_waits.pop(kind, None)
+    return data
 
 
 def _search(term):

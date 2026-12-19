@@ -8,13 +8,14 @@
 """
 import html
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from . import config
-from .art import ASSET_BASE, UA, get_json, steam_items
+from .art import ASSET_BASE, UA, get_json, steam_items, steam_paused
 from .config import NET_ERRORS
 
 TRAILER_BASE = "https://video.akamai.steamstatic.com/store_trailers/"
@@ -41,22 +42,34 @@ def _achievements(key, steamid, appid):
            + urllib.parse.urlencode({"key": key, "steamid": steamid, "appid": appid}))
     try:
         stats = get_json(url, timeout=20).get("playerstats") or {}
+    except urllib.error.HTTPError as e:
+        return [] if e.code == 400 else None  # 400: the game has no achievements
     except (*NET_ERRORS, TimeoutError, ValueError):
-        return None  # 400/403: the game has no achievements, or this account doesn't own it
+        return None
     items = stats.get("achievements") or []
-    return [sum(1 for a in items if a.get("achieved")), len(items)] if items else None
+    return [sum(1 for a in items if a.get("achieved")), len(items)] if items else []
 
 
-def achievements(games, keys):
+def achievements(games, keys, known=None, max_age=3 * 86400):
     """Fill game["achievements"] = {steamid: [done, total]} for played Steam games.
 
-    `keys` maps SteamID to the API key to use for that account.
+    `keys` maps SteamID to the API key to use for that account. `known` remembers the answers between calls (it's
+    changed in place): a game is only asked about again when it was played since, or after `max_age` seconds.
     """
+    known, now = {} if known is None else known, time.time()
     jobs = [(g, sid) for g in games if g["launcher"] == "steam" and g.get("playtimeMinutes")
             for sid in g["owners"] if keys.get(sid)]
+    slot = lambda g, sid: f"{sid}:{g['artAppId']}"  # noqa: E731
+    played = lambda g: [g.get("playtimeMinutes"), g.get("lastPlayed")]  # noqa: E731
+    ask = [(g, sid) for g, sid in jobs if not (hit := known.get(slot(g, sid))) or hit[1] != played(g)
+           or now - hit[0] > max_age]
     with ThreadPoolExecutor(6) as pool:
-        results = list(pool.map(lambda j: _achievements(keys[j[1]], j[1], j[0]["artAppId"]), jobs))
-    for (g, sid), r in zip(jobs, results):
+        results = list(pool.map(lambda j: _achievements(keys[j[1]], j[1], j[0]["artAppId"]), ask))
+    for (g, sid), r in zip(ask, results):
+        if r is not None:
+            known[slot(g, sid)] = [now, played(g), r]
+    for g, sid in jobs:
+        r = (known.get(slot(g, sid)) or [0, 0, None])[2]
         if r:
             g.setdefault("achievements", {})[sid] = r
     return sum(1 for g in games if g.get("achievements"))
@@ -118,14 +131,14 @@ def achievement_list(key, appid, steamids):
 
 def steam_dlc_sales(appids):
     """{appid: [{"id", "name", "price", "regular", "cut", "currency"}]} for DLC of these games that's discounted on Steam
-    now, in the country prices are for. Steam says the currency itself: for some countries it isn't IsThereAnyDeal's."""
+    now (an empty list: none; left out: Steam didn't answer), in the country prices are for. Steam says the currency itself: for some countries it isn't IsThereAnyDeal's."""
     cc = config.country().lower()
 
     def one(appid):
         try:
             d = get_json(f"https://store.steampowered.com/api/dlcforapp/?appid={appid}&cc={cc}&l=english", timeout=20)
         except (*NET_ERRORS, TimeoutError, ValueError):
-            return appid, []
+            return appid, None
         out = []
         for x in d.get("dlc") or []:
             p = x.get("price_overview") or {}
@@ -134,14 +147,15 @@ def steam_dlc_sales(appids):
                             "regular": p["initial"] / 100, "cut": p["discount_percent"], "currency": p.get("currency")})
         return appid, sorted(out, key=lambda x: -x["cut"])
     with ThreadPoolExecutor(4) as pool:
-        return {a: dlc for a, dlc in pool.map(one, appids) if dlc}
+        return {a: dlc for a, dlc in pool.map(one, appids) if dlc is not None}
 
 
-def steam_friends(keys, own_ids):
+def steam_friends(keys, own_ids, known=None, max_age=86400):
     """Friends of all your Steam accounts (your own accounts left out) and the games each one owns.
 
     Returns ([{"id", "name", "avatar", "state", "playing", "lastOnline"}], {friend id: {appid, ...}}).
     `keys` maps your SteamIDs to an API key. Friends with a private friend list or game list are skipped.
+    `known` remembers the friends' games between calls (changed in place), for `max_age` seconds.
     """
     base = "https://api.steampowered.com/"
     ids, answered, failure = set(), False, None
@@ -180,15 +194,27 @@ def steam_friends(keys, own_ids):
         "lastOnline": p.get("lastlogoff"),
     } for p in people]
 
+    known, now = {} if known is None else known, time.time()
+
     def owned(fid):
+        hit = known.get(fid)
+        if hit and now - hit[0] < max_age:
+            return fid, set(hit[1])
         try:
             r = get_json(base + "IPlayerService/GetOwnedGames/v1/?" + urllib.parse.urlencode(
-                {"key": key, "steamid": fid, "include_played_free_games": 1}), timeout=20)
-        except (*NET_ERRORS, TimeoutError, ValueError):
-            return fid, set()
-        return fid, {g["appid"] for g in r.get("response", {}).get("games", [])}
+                {"key": key, "steamid": fid, "include_played_free_games": 1}), timeout=20, others_wait=False)
+        except (*NET_ERRORS, TimeoutError, ValueError) as e:
+            had = hit[1] if hit else []
+            if getattr(e, "code", None) == 429 and not steam_paused("IPlayerService/GetOwnedGames"):
+                known[fid] = [now - max_age + 3600, had]  # for some friends Steam always says this: not again for an hour
+            return fid, set(had)
+        games = {g["appid"] for g in r.get("response", {}).get("games", [])}
+        known[fid] = [now, sorted(games)]
+        return fid, games
     with ThreadPoolExecutor(6) as pool:
         games = dict(pool.map(owned, [f["id"] for f in friends]))
+    for fid in set(known) - set(games):  # not a friend any more
+        del known[fid]
     return friends, games
 
 
@@ -210,14 +236,17 @@ PATCH_WORDS = re.compile(r"\b(patch|hotfix|update|changelog|release notes)\b", r
 
 
 def steam_news(appids, count=4):
-    """{appid: [{"title", "date", "url", "text", "patch"}]}: the developer's own announcements on Steam, newest first."""
+    """{appid: [{"title", "date", "url", "text", "patch"}]}: the developer's own announcements on Steam, newest first
+    (an empty list: none; left out: Steam didn't answer)."""
     def one(appid):
         q = urllib.parse.urlencode({"appid": appid, "count": count, "format": "json",
                                     "feeds": "steam_community_announcements"})
         try:
             d = get_json(f"https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?{q}", timeout=20)
+        except urllib.error.HTTPError as e:
+            return appid, [] if e.code in (403, 404) else None  # 403: a game without news (a block is a 429)
         except (*NET_ERRORS, TimeoutError, ValueError):
-            return appid, []
+            return appid, None
         out = []
         for x in (d.get("appnews") or {}).get("newsitems") or []:
             text = _plain(x.get("contents") or "")
@@ -228,7 +257,7 @@ def steam_news(appids, count=4):
             out.append({"title": title, "date": x.get("date"), "url": x.get("url"), "text": text, "patch": patch})
         return appid, out
     with ThreadPoolExecutor(6) as pool:
-        return {a: n for a, n in pool.map(one, appids) if n}
+        return {a: n for a, n in pool.map(one, appids) if n is not None}
 
 
 def steam_presence(key, steamids):
@@ -245,7 +274,8 @@ def steam_presence(key, steamids):
 
 
 def steam_profiles(key, steamids):
-    """{steamid: {"name", "avatar"}} for these Steam accounts; "avatar" is the 184px profile picture URL."""
+    """{steamid: {"name", "avatar"}} for these Steam accounts; "avatar" is the 184px profile picture URL.
+    An account Steam didn't answer about is left out."""
     if not key or not steamids:
         return {}
     try:

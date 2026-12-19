@@ -29,6 +29,8 @@ import webview
 from . import (art, config, ea_account, epic_account, keys, launchers, library, live_store, logs, overlay, pad, playtime,
                recap, running, shortcuts, signins, startup, steam_switch, titlebar, ubisoft_account, updates, xbox_progress)
 
+log = logging.getLogger("junction")
+
 LIB_VERSION = 1          # bump when the cached library's shape changes
 ACH_TTL = 10 * 60        # seconds a game's achievements stay cached
 # After a game closes its launcher counts the session a little later: its hours and achievements are read again this
@@ -126,6 +128,7 @@ class Api:
         self._installed_sig = None
         self._tray = None
         self._quitting = False
+        self._retry = None  # the refresh waiting for Steam's block to end
         self._own_frame = False  # True once Junction draws its own title bar
         self._overlay = None  # the overlay over a game (overlay.Overlay)
         self._pending_play = None  # a game to start once the page is up (Junction.exe --play, from a shortcut)
@@ -222,6 +225,21 @@ class Api:
                 traceback.print_exc()
             finally:
                 self._busy.release()
+        self._again_after_pause()
+
+    def _again_after_pause(self):
+        """Steam didn't want more questions for a while, so not everything was read: refresh again after the pause."""
+        wait = art.steam_paused()
+        if not wait or self._retry or self._quitting:
+            return
+
+        def again():
+            self._retry = None
+            # The scan too, when that's where Steam didn't answer (your games themselves).
+            self._start(rescan=any(a.get("error") for a in (self._lib or {}).get("steamAccounts") or []))
+        self._retry = threading.Timer(wait + 5, again)
+        self._retry.daemon = True
+        self._retry.start()
 
     def _start(self, rescan):
         threading.Thread(target=self._background, args=(rescan,), daemon=True).start()
@@ -656,7 +674,10 @@ class Api:
                 owners = sorted({s for g in (self._lib or {}).get("games", []) if str(g.get("steamAppId")) == appid
                                  for s in g.get("owners") or []})
                 data = library.achievements_for(appid, owners)
-        except Exception:  # noqa: BLE001 - Steam didn't answer: ask again next time instead of keeping "none"
+        except config.NET_ERRORS as e:  # no answer: ask again next time instead of keeping "none"
+            log.warning("Achievements of %s: %s: %s", appid, type(e).__name__, e)
+            return None
+        except Exception:  # noqa: BLE001
             traceback.print_exc()
             return None
         self._ach[appid] = (time.time(), data)

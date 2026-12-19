@@ -12,7 +12,7 @@ import urllib.request
 
 from . import config, steam_owned, steam_switch, stores
 from .config import NET_ERRORS
-from .art import UA
+from .art import UA, steam_blocks
 
 STEAM_KEY = re.compile(r"^[0-9A-Fa-f]{32}$")
 OFFLINE = "Junction couldn't reach {} to check the key. Check your internet connection and try again."
@@ -101,6 +101,8 @@ def _check_steam(key, steamid):
         with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
             players = (json.loads(r.read()).get("response") or {}).get("players") or []
     except urllib.error.HTTPError as e:
+        if steam_blocks(e):
+            return {"error": "Steam is refusing requests from your connection for now. Try again in a while."}
         if e.code in (401, 403):
             return {"error": "Steam turned this key down. Check it was copied completely."}
         return {"error": f"Steam answered with an error ({e.code}). Try again in a minute."}

@@ -88,14 +88,32 @@ def _logos_that_exist(appids):
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 return appid, r.status == 200
-        except Exception:  # noqa: BLE001
-            return appid, False
+        except urllib.error.HTTPError as e:
+            return appid, False if e.code == 404 else None
+        except Exception:  # noqa: BLE001 - no answer: check again next time
+            return appid, None
     if todo:
         with concurrent.futures.ThreadPoolExecutor(12) as pool:
             for appid, ok in pool.map(head, todo):
-                seen[str(appid)] = ok
+                if ok is not None:
+                    seen[str(appid)] = ok
         config.write_cache("logos.json", seen)
     return {int(a) for a, ok in seen.items() if ok}
+
+
+def _remembered(file, keys, ask, max_age, scope=""):
+    """{key: value} for these keys, asking only for the ones not asked in the last `max_age` seconds. ask(keys) gives
+    {key: value} and leaves out what it got no answer for: that keeps its last value. `scope`: what else the answers
+    depend on (a country); another one starts over."""
+    kept = config.read_cache(file) or {}
+    known = kept.get("known") or {} if kept.get("scope") == scope else {}
+    now, keys = time.time(), list(keys)
+    todo = [k for k in keys if str(k) not in known or not 0 <= now - known[str(k)][0] < max_age]
+    if todo:
+        known.update({str(k): [now, v] for k, v in ask(todo).items()})
+        known = {str(k): known[str(k)] for k in keys if str(k) in known}
+        config.write_cache(file, {"scope": scope, "known": known})
+    return {k: known[str(k)][1] for k in keys if str(k) in known}
 
 
 def accounts_and_keys(settings):
@@ -142,11 +160,13 @@ def scan(settings=None, progress=None):
     try:
         urls = art.steam_art(list(appids))
     except (*NET_ERRORS, ValueError, TimeoutError):
-        urls = {}
+        urls = None
     try:
         details = stores.steam_details(appids)
     except (*NET_ERRORS, ValueError, TimeoutError):
-        details = {}
+        details = None
+    unanswered = urls is None or details is None  # the page keeps the art and genres it had (see keep_art)
+    urls, details = urls or {}, details or {}
     logos = _logos_that_exist(sorted(a for a in appids if urls.get(a, {}).get("hero")))
 
     grid_key = (settings.get("steamGridDbKey") or "").strip()
@@ -159,7 +179,7 @@ def scan(settings=None, progress=None):
         for kind in ("cover", "hero", "header"):
             if kind not in images and u.get(kind):
                 images[kind] = u[kind]
-        if g["artAppId"] in logos:
+        if g["artAppId"] in logos and u.get("logo"):
             images["logo"] = u["logo"]
         if g.get("localArt"):
             icon = file_uri(g["localArt"])
@@ -181,7 +201,22 @@ def scan(settings=None, progress=None):
     lib = {"scannedAt": int(time.time()), "launchers": launchers.LAUNCHERS,
            "steamAccounts": accounts, "ownedSources": owned, "steamSignedIn": steam_switch.signed_in_steamid(),
            "games": out, "errors": result["errors"], "clientsOnPc": launchers.clients_on_pc()}
+    if unanswered:
+        keep_art(lib, config.read_cache("library.json"))
     return lib, games
+
+
+def keep_art(lib, old):
+    """Steam didn't answer: the art, genres and scores of the last scan, for games that are still the same on Steam."""
+    prev = {g["id"]: g for g in (old or {}).get("games") or []}
+    for g in lib["games"]:
+        p = prev.get(g["id"])
+        if not p or not g["steamAppId"] or p.get("steamAppId") != g["steamAppId"]:
+            continue
+        g["art"] = {**(p.get("art") or {}), **g["art"]}
+        for k in ("tags", "released", "score", "scoreCount"):
+            if g.get(k) is None:
+                g[k] = p.get(k)
 
 
 def folder_size(path):
@@ -286,19 +321,24 @@ def add_extras(lib, settings=None, inline=web_uri, store_appids=(), progress=Non
     _log(progress, "Checking DLC sales")
     appids = sorted({g["steamAppId"] for g in games if g["launcher"] == "steam" and g.get("steamAppId")
                      and (g.get("playtimeMinutes") or g["installed"])})
-    lib["dlcSales"] = {str(a): v for a, v in extras.steam_dlc_sales(appids).items()}
+    sales = _remembered("dlc_sales.json", appids, extras.steam_dlc_sales, 3 * 3600, scope=config.country())
+    had = lib.get("dlcSales") or {}
+    lib["dlcSales"] = {str(a): v for a in appids if (v := sales.get(a, had.get(str(a))))}
 
     _log(progress, "Loading Steam friends")
     accs, keys = accounts_and_keys(settings)
     spare = next(iter(k for k in keys.values() if k), "")
+    known = config.read_cache("friends_games.json") or {}
     try:
-        friends, owned = extras.steam_friends({k: v for k, v in keys.items() if v}, keys)
+        friends, owned = extras.steam_friends({k: v for k, v in keys.items() if v}, keys, known)
+        config.write_cache("friends_games.json", known)
     except NET_ERRORS:
         friends, owned = None, {}  # Steam didn't answer: keep the friends you had
     mine = extras.steam_profiles(spare, [str(a["steamId"]) for a in lib.get("steamAccounts") or []])
     for a in lib.get("steamAccounts") or []:
         pic = (mine.get(str(a["steamId"])) or {}).get("avatar")
-        a["avatar"] = (inline(pic) if inline else pic) if pic else None
+        # Without an answer from Steam, the picture you had stays.
+        a["avatar"] = (inline(pic) if inline else pic) if pic else a.get("avatar")
     mine = game_appids(lib)
     for fr in friends or []:
         if inline and fr["avatar"]:
@@ -314,7 +354,8 @@ def add_extras(lib, settings=None, inline=web_uri, store_appids=(), progress=Non
 def add_news(lib):
     """Each Steam game's latest developer announcements."""
     appids = sorted({g["steamAppId"] for g in lib["games"] if g.get("steamAppId")})
-    lib["news"] = {str(a): n for a, n in extras.steam_news(appids).items()}
+    news, had = _remembered("news.json", appids, extras.steam_news, 6 * 3600), lib.get("news") or {}
+    lib["news"] = {str(a): n for a in appids if (n := news.get(a, had.get(str(a))))}
 
 
 def epic_namespace(g):
@@ -345,11 +386,11 @@ def _signed_in_counts(games, launcher, key, read, unplayed=False):
         g["achievements"] = {launcher: n} if n else None
 
 
-def add_achievement_counts(lib, settings=None):
+def add_achievement_counts(lib, settings=None, fresh=False):
     """game["achievements"] = {whose: [unlocked, total]}: per Steam account for played Steam games, "gog" for GOG
     games you played or unlocked something in (from Galaxy, on this PC), "epic" and "ea" for played Epic and EA games
     (signed in), and "ubisoft" for Ubisoft games you played or unlocked something in (signed in: Ubisoft answers for
-    all of them in one go)."""
+    all of them in one go). `fresh`: ask Steam again, also for games not played since the last time."""
     settings = settings if settings is not None else config.load_settings()
     _, keys = accounts_and_keys(settings)
     try:
@@ -370,8 +411,10 @@ def add_achievement_counts(lib, settings=None):
                       lambda ids: ubisoft_account.achievement_counts({p: ubisoft[p] for p in ids}), unplayed=True)
     steam =[g for g in lib["games"] if g["launcher"] == "steam"]
     shim = [{"launcher": g["launcher"], "playtimeMinutes": g.get("playtimeMinutes"), "owners": g.get("owners") or [],
-             "artAppId": g.get("steamAppId")} for g in steam]
-    extras.achievements(shim, keys)
+             "lastPlayed": g.get("lastPlayed"), "artAppId": g.get("steamAppId")} for g in steam]
+    known = config.read_cache("achievement_counts.json") or {}
+    extras.achievements(shim, keys, known, max_age=0 if fresh else 3 * 86400)
+    config.write_cache("achievement_counts.json", known)
     for g, s in zip(steam, shim):
         # Steam not answering for a game keeps the counts it had, but only for accounts still listed with a key
         # (a removed account's counts go).
@@ -397,7 +440,7 @@ def reread(game, settings=None):
         g["lastPlayed"] = max(g.get("lastPlayed") or 0, last or 0) or None
     else:
         add_launcher_playtime([g])
-    add_achievement_counts({"games": [g]}, settings)
+    add_achievement_counts({"games": [g]}, settings, fresh=True)
     return {k: g.get(k) for k in ("playtimeMinutes", "playtimeFrom", "lastPlayed", "achievements")}
 
 
@@ -407,10 +450,11 @@ def enrich(lib, settings=None, store_appids=(), progress=None):
     steps = [
         # Play time first: which games count as played decides whose achievements are counted.
         ("Reading launcher play time", lambda: add_launcher_playtime(lib["games"])),
-        ("Counting achievements", lambda: add_achievement_counts(lib, settings)),
         ("Measuring installed games", lambda: add_sizes(lib)),
+        # A few questions to Steam, so before the hundreds about achievements and news, which it can cut off.
         ("Friends, DLC sales and profile pictures",
          lambda: add_extras(lib, settings, inline=None, store_appids=store_appids, progress=progress)),
+        ("Counting achievements", lambda: add_achievement_counts(lib, settings)),
         ("Loading news", lambda: add_news(lib)),
     ]
     for label, step in steps:
