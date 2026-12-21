@@ -124,6 +124,7 @@ def add_accounts(games, settings=None):
             owned = owned_games(key, steamid) if key else remembered_games(steamid)
         except NET_ERRORS as e:
             summary["error"] = str(e)
+            summary["noAnswer"] = not isinstance(e, KeyRefused)
             owned = [] if isinstance(e, KeyRefused) else last_known(steamid)
             if not owned:
                 summary["source"] = "pc"

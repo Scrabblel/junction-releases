@@ -189,7 +189,7 @@ function streaksCard(s) {
   const thisYear = [...days].filter(d => d.startsWith(`${y}-`)).length, games = (best?.games || []).map(findGame).filter(t => t && !isHidden(t));
   return cardHtml(s, 'Streaks', `
     <div class="lt-sums"><div><b>${now} ${now === 1 ? 'day' : 'days'}</b><span>${now ? 'in a row now' : 'no streak right now'}</span></div>
-      ${best ? `<div><b>${best.days} days</b><span>longest in ${y}: ${esc(fmtDay(best.start))} to ${esc(fmtDay(dayKey(end)))}</span></div>` : ''}</div>
+      ${best ? `<div><b>${best.days} ${best.days === 1 ? 'day' : 'days'}</b><span>longest in ${y}: ${esc(fmtDay(best.start))} to ${esc(fmtDay(dayKey(end)))}</span></div>` : ''}</div>
     ${games.length ? `<p class="st-say">That streak was ${esc(games.slice(0, 2).map(t => t.name).join(' and '))}${games.length > 2 ? ` and ${games.length - 2} more` : ''}.</p>` : ''}
     <p class="st-say">You played on <b>${thisYear}</b> ${thisYear === 1 ? 'day' : 'days'} this year.</p>`, '', 'Counted on this PC, from Steam’s logs and what Junction saw.');
 }
@@ -235,7 +235,7 @@ function achMonthsCard(s) {
     asked.then(r => {
       if (achSeen[y]?.asked !== asked) return;
       achSeen[y].v = r || achSeen[y].v || null;
-      if (r && state.view.name === 'stats') render();  // (not after a failed count: drawing again would ask again)
+      if (r && state.view.name === 'stats') redrawWhenFree($('#main').scrollTop);  // (not after a failed count: drawing again would ask again)
     });
   }
   const v = achSeen[y].v;

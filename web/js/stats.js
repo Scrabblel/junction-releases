@@ -7,7 +7,7 @@ function askPlayStats() {
   playStatsAsking = true;
   host.playStats().then(v => {
     if (v) { playStats = v; playStatsAt = Date.now(); }
-    if (v && state.view.name === 'stats') render();
+    if (v && state.view.name === 'stats') redrawWhenFree($('#main').scrollTop);
     else if (v) overviewNews('play');
   }).catch(() => {}).finally(() => { playStatsAsking = false; });
 }

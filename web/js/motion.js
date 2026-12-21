@@ -107,7 +107,11 @@ function launchSeesGame() {
 // ---------- trailers: a moment on a game plays its trailer, behind Home or in the game's own picture in the Store ----------
 const trailerMedia = new Map();
 const mediaFor = appid => {
-  if (!trailerMedia.has(appid)) trailerMedia.set(appid, host.media(appid).catch(() => null));
+  if (!trailerMedia.has(appid)) {
+    const ask = host.media(appid).catch(() => null);
+    trailerMedia.set(appid, ask);
+    ask.then(m => { if (!m) trailerMedia.delete(appid); });  // no answer: asked again the next time
+  }
   return trailerMedia.get(appid);
 };
 const anyGamePlaying = () => Object.values(state.running).some(r => r?.state === 'playing');

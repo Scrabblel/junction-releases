@@ -27,6 +27,23 @@ function checkSignIns() {
   if (fresh.length) toast(`Your ${fresh.map(k => SIGN_IN_NAMES[k]).join(' and ')} sign-in has run out, so its play time can't update. Open the menu under your picture to sign in again.`, fresh[0]);
   if (fresh.length || told.length !== before.length) { prefs.signInToasted = [...told, ...fresh]; savePrefs(); }
 }
+// Steam isn't answering (it refuses this connection for a while after many questions, or there's no internet): what
+// Junction knew stays, and this says why it can be a bit out of date. A dot on your picture, a line in its menu and
+// in Friends, and once in a few words.
+const steamQuiet = () => (accounts().length && lib.steamQuiet) || null;
+const steamQuietUntil = q => (q.until > Date.now() / 1000 ? new Date(q.until * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
+function steamQuietText(q) {
+  const at = steamQuietUntil(q);
+  return `Steam isn’t answering right now, so play time, friends and achievements can be a bit out of date. ${at
+    ? `Junction tries again by itself at ${at}.` : 'Check your internet connection, or rescan in a while.'}`;
+}
+function checkSteam() {
+  const q = steamQuiet(), si = $('#signed-in');
+  si.classList.toggle('steam-quiet', !!q);
+  if (q) si.title += ' · Steam isn’t answering right now';
+  if (!q) checkSteam.told = false;
+  else if (!checkSteam.told && !$('#layer .scrim')) { checkSteam.told = true; toast(steamQuietText(q), 'steam'); }
+}
 async function signInAgain(store, b) {
   const v = b.querySelector('.pm-val'), menu = b.closest('#ctx');
   if (signInRow.busy) return;

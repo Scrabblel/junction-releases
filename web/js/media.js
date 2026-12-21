@@ -107,7 +107,7 @@ function mediaHtml(t) {
   const still = lessMotion() || !prefs.trailers;  // the clip waits for you to press play
   const link = t.steamAppId ? `<a class="link-btn" href="https://store.steampowered.com/app/${esc(t.steamAppId)}" target="_blank" rel="noopener">Trailers on Steam ↗</a>` : '';
   if (!m) return emptyState(ICON.image, 'No screenshots here yet',
-    host.inApp ? (t.steamAppId && !mediaAsked.has(t.id) ? 'Loading them from Steam…' : 'Steam has none for this game.') : 'Screenshots are saved for installed games. The app loads the rest.',
+    host.inApp ? (mediaFailed.has(t.id) ? 'Steam isn’t answering right now. Open this tab again in a while.' : t.steamAppId && !mediaGot.has(t.id) ? 'Loading them from Steam…' : 'Steam has none for this game.') : 'Screenshots are saved for installed games. The app loads the rest.',
     t.steamAppId ? `<a class="pill" href="https://store.steampowered.com/app/${esc(t.steamAppId)}" target="_blank" rel="noopener">Screenshots on Steam ↗</a>` : '');
   return `
     <div class="media">

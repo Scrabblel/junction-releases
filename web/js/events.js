@@ -249,7 +249,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'cl-q') { state.clQuery = e.target.value; refreshClassicList(); }
 });
 document.addEventListener('change', e => {
-  if (e.target.id === 'show-owned') { prefs.showOwned = e.target.checked; savePrefs(); return render(); }  // the Store front's box
+  if (e.target.id === 'show-owned') { prefs.showOwned = e.target.checked; savePrefs(); const y = $('#main').scrollTop; return render().then(() => { $('#main').scrollTop = y; $('#show-owned')?.focus({ preventScroll: true }); }); }  // the Store front's box
 });
 // Typing in either store search box shows the results on Browse all, keeping the cursor in the box.
 let searchTimer;
@@ -497,7 +497,7 @@ function friendsPanel() {
           ${group('Offline', fs.filter(f => !f.playing && !f.state).sort((a, b) => (b.lastOnline || 0) - (a.lastOnline || 0)))}
           ${fs.length ? '' : '<p class="note">No Steam friends found. Friend lists that are set to private can\'t be read.</p>'}
         </div>
-        <p class="note">${host.inApp ? 'Live from Steam.' : `As of the last scan (${esc(whenLower(lib.scannedAt) || 'unknown')}). The app keeps this live.`}</p>
+        <p class="note">${steamQuiet() ? 'Steam isn’t answering right now, so this is from a while ago.' : host.inApp ? 'Live from Steam.' : `As of the last scan (${esc(whenLower(lib.scannedAt) || 'unknown')}). The app keeps this live.`}</p>
       </div>
     </div>`;
   $('#scrim').onclick = e => { if (e.target.id === 'scrim' || e.target.closest('#fp-close') || e.target.closest('[data-open],[data-price]')) closeLayer(); };
@@ -519,13 +519,14 @@ function stampScan() {
   else si.innerHTML = ICON.person;
   si.classList.toggle('pic', !!me?.avatar);
   si.title = lib.steamSignedIn ? `Steam is signed in as ${accountName(lib.steamSignedIn)} · accounts and settings` : 'Accounts and settings';
+  checkSteam();
   $('#rescan').title = `Rescan launchers (last scan ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })})`;
 }
 async function rescan() {
   const fresh = await host.rescan();
   if (!fresh) return toast('Preview only: this snapshot was scanned on your PC. The app rescans your launchers live.');
-  lib = fresh; buildTitles(); stampScan(); render();
-  toast(`Found ${lib.games.length} games.`);
+  lib = fresh; buildTitles(); stampScan(); redrawWhenFree($('#main').scrollTop);
+  toast(`Found ${lib.games.length} games.${steamQuiet() ? ' Steam isn’t answering, so what’s on it is from before.' : ''}`);
 }
 
 // The app tells the page when a background refresh has new data.
@@ -541,7 +542,7 @@ function focusKey(el) {
   if (!el || el === document.body || !$('#app').contains(el)) return null;
   let sel = null;
   if (el.id) sel = `#${CSS.escape(el.id)}`;
-  else for (const a of ['data-focus', 'data-sfocus', 'data-sf-feat', 'data-sfwish', 'data-open', 'data-price', 'data-menu', 'data-quick', 'data-cl-pick', 'data-cl-filter', 'data-swish', 'data-nav', 'data-game-tab', 'data-update', 'data-see', 'data-browse', 'data-scope', 'data-pop', 'data-line', 'data-line-clear', 'data-density', 'data-shop', 'data-genre', 'data-unlib', 'data-unfilter']) {
+  else for (const a of ['data-focus', 'data-sfocus', 'data-sf-feat', 'data-sfwish', 'data-open', 'data-price', 'data-menu', 'data-quick', 'data-cl-pick', 'data-cl-filter', 'data-swish', 'data-nav', 'data-game-tab', 'data-update', 'data-see', 'data-browse', 'data-scope', 'data-pop', 'data-line', 'data-line-clear', 'data-density', 'data-shop', 'data-genre', 'data-unlib', 'data-unfilter', 'data-shot', 'data-wish-dlc', 'data-lib-genre', 'data-store-tab', 'data-edit-home', 'data-lt-to', 'data-lt-step', 'href']) {
     const v = el.getAttribute(a);
     if (v != null) { sel = `${el.closest('#focus') ? '#focus ' : ''}${el.tagName.toLowerCase()}[${a}="${CSS.escape(v)}"]`; break; }
   }
@@ -550,6 +551,7 @@ function focusKey(el) {
 }
 function findByKey(k) {
   if (!k) return null;
+  if (k.sel[0] === '#' && !k.sel.includes(' ')) return $(k.sel);  // an id: there's one, whatever it says now
   const all = [...document.querySelectorAll(k.sel)];
   // Same position and the same label, or else the one with the same label.
   return (all[k.i]?.textContent.trim() === k.text ? all[k.i] : all.find(x => x.textContent.trim() === k.text)) || null;

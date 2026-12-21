@@ -31,8 +31,11 @@ function shopLine(name) {
 }
 const shopVar = name => `--c: ${shopLine(name) ? `var(--line-${shopLine(name)})` : 'var(--ink-faint)'}`;
 const shopName = id => (store && store.shops[id]) || 'Store';
+// The stores chosen in Browse all only count there: nothing on the other pages says they're chosen.
+const shopsNow = () => (state.view.name === 'browse' ? state.shops : NO_SHOPS);
+const NO_SHOPS = new Set();
 function dealsFor(sg) {
-  return state.shops.size ? sg.deals.filter(d => state.shops.has(String(d.shop))) : sg.deals;
+  return shopsNow().size ? sg.deals.filter(d => state.shops.has(String(d.shop))) : sg.deals;
 }
 const bestDeal = sg => dealsFor(sg)[0] || null;
 const isLow = (sg, d) => !!(d && sg.historyLow && d.price <= sg.historyLow.price + 0.005);

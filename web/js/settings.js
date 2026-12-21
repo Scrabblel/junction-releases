@@ -39,6 +39,8 @@ async function profileMenu(page = 'main') {
         run: () => (closeMenu(), updateDialog()) }] : []),
       ...expiredSignIns().map(store => ({ icon: launcherIcon(store), label: `Sign in to ${SIGN_IN_NAMES[store]} again`, value: 'Expired', cls: 'pm-update',
         run: b => signInAgain(store, b) })),
+      ...(steamQuiet() ? [{ icon: launcherIcon('steam'), label: 'Steam isn’t answering', value: steamQuietUntil(steamQuiet()) ? `Again at ${steamQuietUntil(steamQuiet())}` : 'Try again',
+        info: steamQuietText(steamQuiet()), run: () => (closeMenu(), steamQuietUntil(steamQuiet()) ? toast(steamQuietText(steamQuiet()), 'steam') : rescan()) }] : []),
       { icon: PM.key, label: 'Accounts and keys', go: 'keys' },
       { icon: PM.sliders, label: 'Preferences', go: 'prefs' },
       { icon: PM.refresh, label: 'Rescan launchers', run: () => (closeMenu(), rescan()) },

@@ -20,6 +20,7 @@ import traceback
 from ctypes import wintypes
 
 from . import config, extras, library, pad, playtime, recap, running
+from .art import normalize
 
 HOTKEY_NAME = "Alt+J"
 _MOD_ALT, _MOD_NOREPEAT, _VK_J = 0x0001, 0x4000, 0x4A
@@ -184,18 +185,21 @@ def _minutes_text(m):
 _note_lock = threading.Lock()
 
 
-def save_note(game_id, text):
-    """A note for a game, kept between sessions (empty: removed). From the overlay and from the game's page."""
+def save_note(game_ids, text):
+    """A note for a game (its id, or the ids of all its copies), kept between sessions (empty: removed). From the
+    overlay and from the game's page."""
+    ids = [game_ids] if isinstance(game_ids, (str, int)) else list(game_ids or [])
     with _note_lock:
         data = config.read_page_file("notes")
         if isinstance(data, config.Unread):
             return {"error": "Junction couldn't save the note just now."}
         data = data if isinstance(data, dict) else {}
         text = str(text or "")[:4000]
-        if text.strip():
-            data[str(game_id)] = {"text": text, "at": int(time.time())}
-        else:
-            data.pop(str(game_id), None)
+        for game_id in ids:
+            if text.strip():
+                data[str(game_id)] = {"text": text, "at": int(time.time())}
+            else:
+                data.pop(str(game_id), None)
         try:
             config.write_page_file("notes", data)
         except (OSError, ValueError):
@@ -432,7 +436,8 @@ class Overlay:
 
     def _state(self, ctx):
         g = ctx["game"]
-        note = (self._notes().get(g["id"]) or {}).get("text", "")
+        notes = self._notes()
+        note = max((notes[i] for i in self._copies(g["id"]) if notes.get(i)), key=lambda n: n.get("at") or 0, default={}).get("text", "")
         return {
             "game": {"id": g["id"], "name": g.get("name"), "launcher": g.get("launcher"), "art": g.get("art") or {},
                      "minutes": g.get("playtimeMinutes") or 0, "steamAppId": g.get("steamAppId"),
@@ -539,8 +544,19 @@ class Overlay:
         data = config.read_page_file("notes")
         return data if isinstance(data, dict) else {}
 
+    def _copies(self, game_id):
+        """The ids of this game on every launcher you have it on (the page shows those as one game, with one note)."""
+        games = (self._api._lib or {}).get("games") or []
+        me = next((g for g in games if g["id"] == game_id), None)
+        if not me:
+            return [game_id]
+        name, app = normalize(me.get("name") or ""), me.get("steamAppId")
+        same = lambda g: g.get("steamAppId") == app if app and g.get("steamAppId") else (  # noqa: E731
+            name and normalize(g.get("name") or "") == name)
+        return [g["id"] for g in games if g["id"] == game_id or same(g)]
+
     def save_note(self, game_id, text):
-        return save_note(game_id, text)
+        return save_note(self._copies(game_id), text)
 
     def battery(self):
         return pad.batteries()

@@ -84,23 +84,26 @@ STEAMID64_BASE = 76561197960265728
 def replay(key, steamid, year):
     """Steam Replay for one account and year: {"apps": {app id: [12 months of minutes]}, "new": [app ids first played
     that year], "streak": {"days", "start": "YYYY-MM-DD", "apps": [...]} or None}, or None when Steam has nothing to
-    give (a private Replay, no play that year, a wrong key). Past years don't change, so they're kept in the cache."""
-    path = os.path.join(config.CACHE_DIR, f"replay-{steamid}-{year}.json")
+    give (a private Replay, no play that year, a wrong key). Kept in the cache: past years don't change, and this
+    year's is for when Steam doesn't answer."""
     final = year < time.localtime().tm_year
-    if final:
+    whole, so_far = (os.path.join(config.CACHE_DIR, f"replay-{steamid}-{year}{end}.json") for end in ("", "-so-far"))
+
+    def kept_in(path):
         try:
             with open(path, encoding="utf-8") as f:
-                kept = json.load(f)
-            return _replay_answer(kept) if kept else None
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
+                return _replay_answer(json.load(f))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+    if final and (done := kept_in(whole)):
+        return done
     from .art import get_json
     url = "https://api.steampowered.com/ISaleFeatureService/GetUserYearInReview/v1/?" + urllib.parse.urlencode(
         {"key": key, "steamid": steamid, "year": year})
     try:
         stats = (get_json(url, timeout=20).get("response") or {}).get("stats") or {}
     except config.NET_ERRORS:
-        return None
+        return kept_in(so_far)
     out, pt = {}, stats.get("playtime_stats") or {}
     for m in pt.get("months") or []:
         first = datetime.datetime.fromtimestamp(m.get("rtime_month") or 0, datetime.timezone.utc)  # midnight UTC
@@ -122,13 +125,12 @@ def replay(key, steamid, year):
                        "apps": [int(a["appid"]) for a in streak.get("streak_games") or [] if a.get("appid")]}
             if streak.get("longest_consecutive_days") and streak.get("rtime_start") else None,
             "totals": _replay_totals(pt)}
-    if final:
-        try:
-            os.makedirs(config.CACHE_DIR, exist_ok=True)
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(kept, f)
-        except OSError:
-            pass
+    try:
+        os.makedirs(config.CACHE_DIR, exist_ok=True)
+        with open(whole if final else so_far, "w", encoding="utf-8") as f:
+            json.dump(kept, f)
+    except OSError:
+        pass
     return _replay_answer(kept)
 
 

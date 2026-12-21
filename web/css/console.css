@@ -92,9 +92,10 @@ button.avatar svg { width: 18px; height: 18px; }
 html[data-style="glass"] .ctx.profile:has(.pm-fly) { backdrop-filter: none; background: rgb(20 26 36 / .94); }
 html[data-style="glass"] .pm-fly { background: rgb(20 26 36 / .8); border-color: rgb(255 255 255 / .14); backdrop-filter: blur(26px) saturate(1.4); }
 .pm-sep { height: 1px; background: var(--rule); margin: 4px 2px 6px; }
-#signed-in:is(.has-update, .needs-signin) { position: relative; overflow: visible; }
-#signed-in:is(.has-update, .needs-signin) img { border-radius: 50%; }
-#signed-in:is(.has-update, .needs-signin)::after { content: ""; position: absolute; top: -2px; right: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 2px var(--ground); }
+#signed-in:is(.has-update, .needs-signin, .steam-quiet) { position: relative; overflow: visible; }
+#signed-in:is(.has-update, .needs-signin, .steam-quiet) img { border-radius: 50%; }
+#signed-in.steam-quiet:not(.has-update, .needs-signin)::after { background: var(--ink-faint); }
+#signed-in:is(.has-update, .needs-signin, .steam-quiet)::after { content: ""; position: absolute; top: -2px; right: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 2px var(--ground); }
 .ctx.profile .pm-update { color: var(--signal); font-weight: 600; }
 .ctx.profile .pm-update .pm-ico { color: var(--signal); }
 .ctx.profile .pm-update .pm-val { color: #1a1205; background: var(--signal); padding: 3px 8px; border-radius: var(--pill); font-weight: 700; font-size: 11px; }

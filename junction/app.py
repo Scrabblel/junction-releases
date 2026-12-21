@@ -282,7 +282,17 @@ class Api:
     def _view(self):
         """The library as the page sees it: with the play time Junction counted itself, and which launcher
         sign-ins have run out (so the page can ask to sign in again)."""
-        return dict(playtime.apply(self._lib), signins=signins.overview()) if self._lib else self._lib
+        return dict(playtime.apply(self._lib), signins=signins.overview(), steamQuiet=self._steam_quiet()) if self._lib else self._lib
+
+    def _steam_quiet(self):
+        """Steam isn't answering, so the page can say why things are a bit out of date: {"until": when Junction asks
+        again by itself (0: it's the internet, or Steam is down)}. None when all is well."""
+        wait = art.steam_paused("")  # everything waits, not one kind of question for a moment
+        missed = self._raw is not None and any(a.get("noAnswer") for a in (self._lib or {}).get("steamAccounts") or [])
+        if not wait and not missed:
+            return None
+        wait = wait or art.steam_paused()
+        return {"until": int(time.time() + wait) if wait else 0}
 
     def _played(self):
         """A game Junction started began or stopped: update Continue playing and the tray."""
@@ -738,8 +748,9 @@ class Api:
             return {"error": f"Junction couldn't save the picture ({getattr(e, 'strerror', None) or type(e).__name__})."}
 
     def get_media(self, appid):
+        """A Steam game's screenshots and clip: {} when it has none, None when Steam didn't answer."""
         try:
-            return library.media_for(appid)
+            return library.media_for(appid) or {}
         except Exception:  # noqa: BLE001
             return None
 
@@ -750,7 +761,7 @@ class Api:
             if self._raw is None:
                 self._scan()
         data = live_store.build(self._raw, (self._lib or {}).get("steamAccounts") or [], progress=self._progress,
-                                library=(self._lib or {}).get("games"))
+                                library=(self._lib or {}).get("games"), before=self._store or config.read_cache("store.json"))
         if data and data.get("country") != config.country():
             return None  # started before the country changed: the prices for the new one are on their way
         if data:
@@ -910,8 +921,9 @@ class Api:
         data = config.read_page_file("notes")
         return None if isinstance(data, config.Unread) else data or {}
 
-    def save_note(self, game_id, text):
-        return overlay.save_note(game_id, text)
+    def save_note(self, game_ids, text):
+        """`game_ids`: the game's copies on every launcher, so the overlay has the note whichever one you start."""
+        return overlay.save_note(game_ids, text)
 
     # ---------- settings: the API keys, entered in the app ----------
 

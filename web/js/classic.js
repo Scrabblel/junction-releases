@@ -124,7 +124,7 @@ function classicNews() {
   return titles.filter(x => !isHidden(x) && (isInstalled(x) || x.lastPlayed))
     .flatMap(x => newsOf(x).filter(n => now - n.date < 30 * 864e2).slice(0, 2).map(n => [x, n]))
     .sort((p, q) => q[1].date - p[1].date)
-    .filter(([, n], i, all) => all.findIndex(([, o]) => o.title === n.title) === i).slice(0, 6);  // one post for two games (a series): once
+    .filter(([, n], i, all) => all.findIndex(([, o]) => o.title === n.title && Math.abs(o.date - n.date) < 864e2) === i).slice(0, 6);  // one post for two games (a series): once
 }
 const CLASSIC_SECTIONS = [
   { id: 'feat', name: 'Your recent games', about: 'The big pictures at the top.' },
@@ -226,12 +226,18 @@ function refreshClassicList() {
   box.scrollTop = 0;
   document.querySelectorAll('[data-cl-filter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.clFilter === (state.clFilter || 'all')));
 }
-const mediaAsked = new Set();
+const mediaAsked = new Set(), mediaGot = new Set(), mediaFailed = new Set();
+// Nothing came: the tab says so instead of "Loading".
+function redrawEmptyMedia(t) { const box = $('#main .gp-panel'); if (box) box.innerHTML = mediaHtml(t); }
 async function fillMedia(t) {
   if (!host.inApp || mediaOf(t) || !t.steamAppId || mediaAsked.has(t.id)) return;
   mediaAsked.add(t.id);
   const m = await host.media(t.steamAppId).catch(() => null);
-  if (!m || !(m.clip || m.screenshots.length)) return;
+  if (!m) { mediaAsked.delete(t.id); mediaFailed.add(t.id); } else { mediaGot.add(t.id); mediaFailed.delete(t.id); }  // no answer: asked again the next time
+  if (!m || !(m.clip || m.screenshots?.length)) {
+    if (state.gameTab === 'media' && shownGame()?.id === t.id) redrawEmptyMedia(t);
+    return;
+  }
   const copy = t.copies.find(c => c.steamAppId === t.steamAppId) || t.copies[0];
   copy.media = m;
   if (shownGame()?.id !== t.id) return;

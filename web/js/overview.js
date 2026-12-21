@@ -5,24 +5,29 @@
 
 // Notes per game, kept in a file of their own: {copy id: {text, at}}. Null until they've been read.
 let gameNotes = null, notesAsking = null;
-const noteCopy = t => t.copies.find(c => gameNotes?.[c.id]?.text) || t.copies.find(isInstalled) || t.copies[0];
-const noteOf = t => gameNotes?.[noteCopy(t)?.id]?.text || '';
-let noteSave = null;  // {id, text, timer}: typed, not saved yet
+// Saved for every copy of the game, so the overlay has it whichever one you start; the one written last counts.
+const noteOf = t => t.copies.map(c => gameNotes?.[c.id]).filter(n => n?.text).sort((a, b) => (b.at || 0) - (a.at || 0))[0]?.text || '';
+let noteSave = null;  // {ids, text, timer}: typed, not saved yet
+let noteTyped = 0;    // goes up with every change here, so notes read before it can't undo it
 function saveGameNote() {
   if (!noteSave) return;
-  const { id, text, timer } = noteSave;
+  const { ids, text, timer } = noteSave;
   clearTimeout(timer);
   noteSave = null;
-  const says = $('#note-saved');
-  host.saveNote(id, text).then(r => { if (says) says.textContent = r?.ok ? 'Saved' : (r?.error || ''); }).catch(() => {});
+  host.saveNote(ids, text).then(r => {
+    const says = !noteSave && $('#game-note')?.dataset.copies === ids.join('|') && $('#note-saved');  // still on this game
+    if (says) says.textContent = r?.ok ? 'Saved' : (r?.error || '');
+  }).catch(() => {});
 }
 document.addEventListener('input', e => {
   if (e.target.id !== 'game-note') return;
-  const id = e.target.dataset.copy, text = e.target.value;
-  (gameNotes ||= {})[id] = { text };
-  if (noteSave && noteSave.id !== id) saveGameNote();
+  const ids = e.target.dataset.copies.split('|'), text = e.target.value;
+  noteTyped++;
+  gameNotes ||= {};
+  for (const id of ids) gameNotes[id] = { text, at: Date.now() / 1000 };
+  if (noteSave && noteSave.ids.join() !== ids.join()) saveGameNote();
   clearTimeout(noteSave?.timer);
-  noteSave = { id, text, timer: setTimeout(saveGameNote, 700) };
+  noteSave = { ids, text, timer: setTimeout(saveGameNote, 700) };
   const says = $('#note-saved');
   if (says) says.textContent = '';
 });
@@ -54,8 +59,8 @@ const overNews = t => {
 };
 function overAch(t) {
   const n = achievementsOf(t)[0]?.[1];
-  if (!n) return '';
-  const a = achData && achFor(t, state.achSid[t.id]), got = a ? a.got.length : n[0], all = a ? a.items.length : n[1];
+  if (!n?.[1]) return '';
+  const a = achData && achFor(t, state.achSid[t.id]), got = a ? a.got.length : n[0], all = a ? a.items.length || n[1] : n[1];
   const row = x => {
     const secret = x.hidden && !x.at;
     return `<div class="over-ach">${secret ? '<span class="aicon locked secret" style="--s:40px">?</span>' : achIcon(x, 40)}
@@ -106,7 +111,7 @@ function overFriends(t) {
     ${all.length > 5 ? '<button class="link-btn" data-game-tab="details">Everyone who has it</button>' : ''}</section>`;
 }
 const overNote = t => `<section class="card"><h2><label for="game-note">Your note</label> <i id="note-saved"></i></h2>
-    <textarea id="game-note" data-copy="${esc(noteCopy(t)?.id)}" spellcheck="false" maxlength="4000" aria-label="Note for ${esc(t.name)}" placeholder="Where you left off, a code, what to do next…"${host.inApp && !gameNotes ? ' disabled' : ''}>${esc(noteOf(t))}</textarea>
+    <textarea id="game-note" data-copies="${esc(t.copies.map(c => c.id).join('|'))}" spellcheck="false" maxlength="4000" aria-label="Note for ${esc(t.name)}" placeholder="Where you left off, a code, what to do next…"${host.inApp && !gameNotes ? ' disabled' : ''}>${esc(noteOf(t))}</textarea>
     <p class="note">Also in the overlay while you play.</p></section>`;
 const overAbout = (t, b) => `<section class="card"><div class="card-head"><h2>About</h2><button class="link-btn" data-game-tab="details">Details</button></div>
     <dl class="over-facts">${[['Released', t.released && releasedLabel(t.released)], ['On Steam', t.score != null && t.scoreCount > 0 && `${t.score}% positive`],
@@ -132,8 +137,9 @@ function fillOverview(t) {
   fillMedia(t);
   askPlayStats();
   // Read again each time: you may have written in the overlay since. Not while you're typing here.
+  const typed = noteTyped;
   if (host.inApp) (notesAsking ||= host.notes()).then(n => {
-    if (!n || noteSave || document.activeElement?.id === 'game-note') return;
+    if (!n || noteSave || typed !== noteTyped || document.activeElement?.id === 'game-note') return;
     gameNotes = n;
     const ta = $('#game-note');
     if (ta && (ta.disabled || ta.value !== noteOf(t))) put('note', overNote(t));

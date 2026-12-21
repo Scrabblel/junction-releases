@@ -144,7 +144,7 @@ const host = {
   async yearReview(year) { return this.inApp ? window.pywebview.api.year_review(year) : null; },
   // Your note for each game, and saving one.
   async notes() { return this.inApp ? window.pywebview.api.get_notes() : null; },
-  async saveNote(id, text) { return this.inApp ? window.pywebview.api.save_note(id, text) : null; },
+  async saveNote(ids, text) { return this.inApp ? window.pywebview.api.save_note(ids, text) : null; },
   async playStats() { return this.inApp ? window.pywebview.api.play_stats() : null; },
   async savePicture(rect, name) { return this.inApp ? window.pywebview.api.save_picture(rect, name) : null; },
   // A game asked for from a desktop shortcut or the taskbar while Junction started; and making such a shortcut.

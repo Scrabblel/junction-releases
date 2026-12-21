@@ -164,7 +164,7 @@ function toast(msg, line) {
   if (line) el.style.setProperty('--c', `var(--line-${line})`);
   el.textContent = msg;
   $('#layer').append(el);
-  toastTimer = setTimeout(() => el.remove(), 4200);
+  toastTimer = setTimeout(() => el.remove(), Math.max(4200, msg.length * 60));  // a long one takes longer to read
 }
 function toggle(list, id, on) {
   const i = prefs[list].indexOf(id);

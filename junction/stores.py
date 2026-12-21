@@ -403,11 +403,19 @@ def _owned_label(g, account_names):
     return LAUNCHERS.get(g["launcher"], g["launcher"])
 
 
-def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600, taste=()):
+def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600, taste=(), before=None):
     """Everything the Store and Wishlist pages need. `library_games` and `accounts` come from
     launchers.find_all() + steam_owned.add_accounts(), so deals can be matched to what you own.
-    `taste` is taste_pairs(): popular games of those kinds join the catalogue, so there's enough to recommend."""
+    `taste` is taste_pairs(): popular games of those kinds join the catalogue, so there's enough to recommend.
+    `before` is what this returned last time: where Steam doesn't answer now, its lists from then stay."""
     log = itad.log
+    before = before or {}
+
+    def still(ids):
+        """The games of a list from last time, with their Steam ids."""
+        ids = [i for i in ids or [] if i in (before.get("games") or {})]
+        steam_of.update({i: before["games"][i]["steamAppId"] for i in ids if before["games"][i].get("steamAppId")})
+        return ids
     account_names = {a["steamId"]: a["name"] for a in accounts}
 
     # What you own, as ITAD ids. Steam app ids are exact; everything else goes by title.
@@ -429,7 +437,11 @@ def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600
         try:
             appids = steam_wishlist(a["steamId"], a.get("apiKey", ""))
         except NET_ERRORS:
-            appids = []
+            was = still([w["id"] for w in before.get("wishlist") or [] if a["steamId"] in w["from"]])
+            for itad_id in was:
+                wished.setdefault(itad_id, []).append(a["steamId"])
+            wishlist_accounts += bool(was)
+            continue
         wishlist_accounts += bool(appids)
         for appid, itad_id in (itad.ids_for_steam(appids) if appids else {}).items():
             wished.setdefault(itad_id, []).append(a["steamId"])
@@ -448,10 +460,10 @@ def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600
     front = [add(d) for d in itad.deals(deal_count)]
     try:
         sellers = itad.ids_for_steam(steam_top_sellers(itad.country))
+        steam_of.update({i: a for a, i in sellers.items()})
+        top_sellers = list(dict.fromkeys(sellers.values()))
     except NET_ERRORS:
-        sellers = {}
-    steam_of.update({i: a for a, i in sellers.items()})
-    top_sellers = list(dict.fromkeys(sellers.values()))
+        top_sellers = still(before.get("topSellers"))
     log("Finding games like the ones you play, and what's coming")
     yours, soon = [], []
     try:
@@ -460,14 +472,14 @@ def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600
         steam_of.update({i: a for a, i in found.items()})
         yours = [i for i in dict.fromkeys(found[a] for a in new if a in found) if i not in owned]
     except (*NET_ERRORS, KeyError, ValueError):
-        pass  # the Store works without them
+        yours = [i for i in still(before.get("yours")) if i not in owned]
     try:
         coming = steam_upcoming(itad.country)
         found = itad.ids_for_steam(coming) if coming else {}
         steam_of.update({i: a for a, i in found.items()})
         soon = list(dict.fromkeys(found[a] for a in coming if a in found))  # some are in the catalogue already
     except (*NET_ERRORS, KeyError, ValueError):
-        pass
+        soon = still(before.get("upcoming"))
     browsable = list(dict.fromkeys(catalog + front + top_sellers + yours + list(wished)))
     for itad_id, gs in owned.items():
         if gs[0].get("artAppId"):
@@ -520,5 +532,5 @@ def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600
     currency = next((x["price"]["currency"] for p in prices.values() for x in p.get("deals") or []), None)
     return {"fetchedAt": int(time.time()), "currency": currency or "USD", "country": itad.country,
             "shops": {str(k): v for k, v in FIRST_PARTY.items()}, "games": games, "frontDeals": front,
-            "catalog": browsable, "topSellers": top_sellers, "upcoming": soon, "free": unique_free,
+            "catalog": browsable, "topSellers": top_sellers, "yours": yours, "upcoming": soon, "free": unique_free,
             "wishlist": [{"id": i, "from": f} for i, f in wished.items()], "wishlistAccounts": wishlist_accounts}

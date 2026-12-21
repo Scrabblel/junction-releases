@@ -155,7 +155,15 @@ function open(id, from, tab, backTo) {
   return render().then(() => { zoomInto(z); focusPlay(); });
 }
 function leavePrice() {
-  if (state.view.from === 'price' && state.view.up) { state.view = state.view.up; return render(); }  // a DLC, back to its game
+  if (state.view.from === 'price' && state.view.up) {  // a DLC or a similar game, back to the game it was opened from
+    const id = state.view.id;
+    state.view = state.view.up;
+    return render().then(() => {
+      $('#main').scrollTop = 0;
+      const el = document.querySelector(`#main :is(.more-like, .dlc-list) [data-price="${CSS.escape(id)}"]`);
+      if (el?.offsetParent) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    });
+  }
   if (state.view.from === 'library') return state.view.back ? open(state.view.back, state.view.gameFrom, undefined, state.view.gameBack) : go({ name: 'library' });
   if (state.view.from === 'home') return backHome(`[data-price="${CSS.escape(state.view.id)}"]`);  // a suggestion on Classic's Home
   const to = ['wishlist', 'browse'].includes(state.view.from) ? state.view.from : 'store';

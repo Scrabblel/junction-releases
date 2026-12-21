@@ -161,11 +161,14 @@ function redrawHoldingPlace() {
   const tall = !$('#cl-page') && main.firstElementChild?.offsetHeight;  // its layout height: the glide-in doesn't count
   // What's selected (Play, a tab, a row in Classic's list) stays selected: achievements or DLC arriving a moment
   // after a controller opened the game mustn't drop the selection.
-  const keep = main.contains(document.activeElement) && focusKey(document.activeElement);
+  const was = main.contains(document.activeElement) && document.activeElement, keep = was && focusKey(was);
+  const cursor = was && was.matches('textarea') && [was.selectionStart, was.selectionEnd, was.scrollTop];
   state.tabSwitch = true;
   redrawShown();
   state.tabSwitch = false;
-  if (keep && !main.contains(document.activeElement)) findByKey(keep)?.focus({ preventScroll: true });
+  const again = keep && !main.contains(document.activeElement) && findByKey(keep);
+  if (again) again.focus({ preventScroll: true });
+  if (again && cursor && again.matches('textarea')) { again.setSelectionRange(cursor[0], cursor[1]); again.scrollTop = cursor[2]; }
   const scroller = $('#cl-page') || main, page = scroller === main && main.firstElementChild;
   if (page) {
     // A min-height on the page also holds when achievements arrive a moment later and turn out shorter.

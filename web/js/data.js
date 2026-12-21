@@ -346,7 +346,7 @@ function friendsLine(appid) {
 // Store games in the same series as a game you own (a sequel, prequel or spin-off) that are on sale and you don't own.
 const seriesKey = name => normTitle(name).replace(/\b(\d+|ii|iii|iv|v|vi|vii|viii|ix|x)\b.*$/, '').split(' ').slice(0, 3).join(' ').trim();
 // Store games on sale that you don't own, by series, biggest discount first.
-const seriesOnSale = memo(() => [store, titles, [...state.shops].join()], () => {
+const seriesOnSale = memo(() => [store, titles, [...shopsNow()].join()], () => {
   const bySeries = new Map();
   for (const sg of Object.values(store.games)) {
     if (ownsOf(sg).length || !(bestDeal(sg)?.cut > 0) || libraryTitleFor(sg)) continue;

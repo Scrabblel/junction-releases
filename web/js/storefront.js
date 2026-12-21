@@ -365,40 +365,46 @@ function redrawStoreFront() {
   $('#main').scrollTop = y;
 }
 
+// A game left its row: the selection goes to the one that takes its place, or to the banner's new one.
+function redrawKeepingPlace(el) {
+  const tile = el?.closest('.store-front .tile'), sec = tile?.closest('[data-sec]')?.dataset.sec, at = tile ? [...tile.parentNode.children].indexOf(tile) : -1;
+  redrawStoreFront();
+  setTimeout(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const row = sec && document.querySelector(`.store-front [data-sec="${CSS.escape(sec)}"] .tiles`);
+    (row?.children[Math.min(at, row.children.length - 1)] || $('#sf-feat .cl-feat-art'))?.focus({ preventScroll: true });
+  }, 0);
+}
+
 // ---------- "Not interested", and the menu on a Store game ----------
 // `el` is what the menu was opened on.
 function setInterested(sg, yes, el) {
   prefs.notInterested = (prefs.notInterested || []).filter(x => x.id !== sg.id);
   if (!yes) prefs.notInterested.push({ id: sg.id, title: sg.title });
   savePrefs();
-  // The selection goes to the game that takes its place in the row, or to the banner's new one.
-  const tile = el?.closest('.store-front .tile'), sec = tile?.closest('[data-sec]')?.dataset.sec, at = tile ? [...tile.parentNode.children].indexOf(tile) : -1;
   if (state.view.name === 'store') {
-    redrawStoreFront();
-    setTimeout(() => {
-      if (document.activeElement && document.activeElement !== document.body) return;
-      const row = sec && document.querySelector(`.store-front [data-sec="${CSS.escape(sec)}"] .tiles`);
-      (row?.children[Math.min(at, row.children.length - 1)] || $('#sf-feat .cl-feat-art'))?.focus({ preventScroll: true });
-    }, 0);
+    redrawKeepingPlace(el);
   } else if (['price', 'home'].includes(state.view.name)) {
     const y = scroller(state.view.name).scrollTop;
     render().then(() => { scroller(state.view.name).scrollTop = y; });
   }
   toast(yes ? `Junction can recommend ${sg.title} again.` : `Junction won’t recommend ${sg.title} anymore. You can undo it in the Store, under Choose sections.`);
 }
-function wishToggle(sg) {
+function wishToggle(sg, el) {
   const on = !isWished(sg.id);
   setWished(sg.id, on);
   if (state.view.name === 'price') renderPrice(store.games[state.view.id]);
-  else if (state.view.name === 'store') showFeature(state.sfFeat || 0);
+  else if (state.view.name === 'store' && (on || !el?.closest('.store-front .tile'))) showFeature(state.sfFeat || 0);
+  else if (state.view.name === 'store') redrawKeepingPlace(el);  // off your wishlist: out of its row
   else if (['wishlist', 'browse'].includes(state.view.name)) redrawWhenFree($('#main').scrollTop);
   toast(on ? `Added ${sg.title} to your wishlist.` : `Removed ${sg.title} from your wishlist.`);
 }
 function storeMenu(sg, x, y, el) {
   const mine = libraryTitleFor(sg), no = turnedDown().has(sg.id), genre = (sg.tags || []).find(t => KINDS.has(t));
   popMenu(sg.title, [
-    ['Compare prices', () => go({ name: 'price', id: sg.id, from: state.view.name === 'browse' ? 'browse' : sectionOf(state.view) }), 'strong'],
-    ...(mine ? [['In your library', () => open(mine.id)]] : ownsOf(sg).length ? [] : [[isWished(sg.id) ? 'Remove from wishlist' : 'Add to wishlist', () => wishToggle(sg)]]),
+    ['Compare prices', () => go(state.view.name === 'price' ? { name: 'price', id: sg.id, from: 'price', up: { ...state.view } }
+      : { name: 'price', id: sg.id, from: state.view.name === 'browse' ? 'browse' : sectionOf(state.view) }), 'strong'],
+    ...(mine ? [['In your library', () => open(mine.id)]] : ownsOf(sg).length ? [] : [[isWished(sg.id) ? 'Remove from wishlist' : 'Add to wishlist', () => wishToggle(sg, el)]]),
     ...(genre ? [[`More ${kindName(genre)}`, () => presetBrowse(`genre:${genre}`)]] : []),
     ...(ownsOf(sg).length || sg.dlc ? [] : [[no ? 'Recommend this again' : 'Not interested', () => setInterested(sg, no, el)]]),
   ], x, y);
