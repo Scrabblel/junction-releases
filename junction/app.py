@@ -41,6 +41,8 @@ EPIC_UPDATES_FIRST, EPIC_UPDATES_EVERY = 60, 30 * 60  # seconds before Epic's ne
 WATCH_EVERY = 5          # seconds between checks for games installed or removed while the app is open
 STORE_CHECK = 30 * 60    # seconds between checks whether the Store's prices are due again (also while in the tray)
 HUNG_RELOAD_AFTER = 15   # seconds after WebView2 says the page stopped responding before Junction looks again
+_STARTED = time.time()
+RESTART_AFTER = 5        # seconds without a shutdown going on before Junction starts again after losing WebView2
 PAGE_RELOADS = 3         # automatic page reloads per 10 minutes at most: more, and something keeps breaking it
 ENRICHED = ("friends", "friendOwners", "dlcSales", "news")
 # Pages the settings dialogs may open in the browser (where people make their keys).
@@ -128,6 +130,7 @@ class Api:
         self._installed_sig = None
         self._tray = None
         self._quitting = False
+        self._window_asked = threading.Event()  # someone asked for the window (see _start_again)
         self._ending = ending.Watch(lambda: self._tracker.save_now(), (ending.SHUTDOWN, ending.TASK_MANAGER))
         self._retry = None  # the refresh waiting for Steam's block to end
         self._own_frame = False  # True once Junction draws its own title bar
@@ -1011,6 +1014,7 @@ class Api:
         w = self._window
         if not w or self._quitting:
             return False
+        self._window_asked.set()
         try:
             form = w.native
             if form is None or form.IsDisposed:
@@ -1176,7 +1180,7 @@ class Api:
         settings = config.load_settings()
         if self._ending.now or self._quitting or not self._tray or not settings.get("closeToTray", True):
             return True
-        if ctypes.windll.user32.GetSystemMetrics(0x2000):  # SM_SHUTTINGDOWN: Windows is ending the session
+        if ending.shutting_down():
             return True
         threading.Thread(target=self._window.hide, daemon=True).start()
         if settings.get("trayNotice", True):  # every time: it's easy to forget it's still there
@@ -1370,11 +1374,11 @@ def _keep_on_page(window):
     window.events.loaded += loaded
 
 
-def _recover_page(window):
+def _recover_page(window, api):
     """WebView2 says when the page's process crashes or stops responding. Junction's window buttons are part of the
     page, so a broken page leaves a window you can't close: the log says what happened (for the problem report) and
     the page is reloaded. A crashed page is reloaded at once; a stuck one is ended and reloaded once it has been
-    stuck for a while.
+    stuck for a while. When all of WebView2 has stopped, Junction starts again (see _start_again).
     Hooked once the page has loaded, on the window's own thread."""
     log = logging.getLogger("junction")
     reloads, hang = [], {}  # times of the automatic reloads; when the current hang began
@@ -1445,7 +1449,8 @@ def _recover_page(window):
             log.error("The page crashed (%s)", detail or "no reason given")
             reload(core, "after a crash")
         elif kind == "BrowserProcessExited":
-            log.error("WebView2 stopped (%s): the window stays empty until Junction is started again", detail or "no reason given")
+            log.error("WebView2 stopped (%s)", detail or "no reason given")
+            threading.Thread(target=_start_again, args=(api,), daemon=True).start()
         else:  # the graphics process, a frame or a helper: WebView2 starts it again by itself
             log.warning("WebView2: %s (%s)", kind, detail or "no reason given")
 
@@ -1581,7 +1586,11 @@ def _ask_to_quit(wait=15):
     ev = _kernel.OpenEventW(0x0002, False, f"Local\\{config.INSTANCE}Quit")  # EVENT_MODIFY_STATE
     if ev:
         _kernel.SetEvent(ev)
-    # The single-instance mutex lasts as long as that Junction does.
+    _wait_until_gone(wait)
+
+
+def _wait_until_gone(wait):
+    """Wait for a running Junction to be gone: the single-instance mutex lasts as long as it does."""
     end = time.time() + wait
     while time.time() < end:
         mutex = _kernel.OpenMutexW(0x00100000, False, f"Local\\{config.INSTANCE}App")  # SYNCHRONIZE
@@ -1589,6 +1598,37 @@ def _ask_to_quit(wait=15):
             return
         _kernel.CloseHandle(mutex)
         time.sleep(0.2)
+
+
+def _start_again(api):
+    """All of WebView2 has stopped, so Junction's windows are empty for good: start a new Junction and quit this one.
+    Mostly that's Windows shutting down, which ends WebView2 early. Junction goes on when another program holds the
+    shutdown up and it's called off, so wait until no shutdown is going on (or someone asks for the window)."""
+    log = logging.getLogger("junction")
+    if "--again" in sys.argv and time.time() - _STARTED < 120:
+        log.error("Not starting Junction again: WebView2 already stopped just before. The window stays empty until you do")
+        return
+    api._window_asked.clear()
+    quiet = 0
+    while quiet < RESTART_AFTER and not api._window_asked.wait(1):
+        quiet = 0 if ending.shutting_down() else quiet + 1
+    if api._quitting:
+        return
+    try:
+        form = api._window.native
+        shown = api._window_asked.is_set() or (form.Visible and str(form.WindowState) != "Minimized")
+        command = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "junction.app"]
+        subprocess.Popen(command + ["--again", "window" if shown else "tray"], close_fds=True,
+                         cwd=None if getattr(sys, "frozen", False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                         env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1"))
+    except Exception:  # noqa: BLE001
+        log.exception("Couldn't start Junction again: the window stays empty until you do")
+        return
+    log.info("Starting Junction again, for a working window")
+    end = threading.Timer(10, os._exit, (0,))  # the new one waits for this one to be gone
+    end.daemon = True
+    end.start()
+    api._quit()
 
 
 def _to_front(hwnd):
@@ -1686,7 +1726,10 @@ def main():
     play = sys.argv[sys.argv.index("--play") + 1] if "--play" in sys.argv[:-1] else None  # a shortcut to a game
     if play and _hand_over_play(play):
         return
-    if not _first_instance(quiet=with_windows or bool(play)):
+    again = sys.argv[sys.argv.index("--again") + 1] if "--again" in sys.argv[:-1] else None  # see _start_again
+    if again:
+        _wait_until_gone(20)
+    if not _first_instance(quiet=with_windows or bool(play or again)):
         return
     logs.setup()
     try:
@@ -1696,7 +1739,7 @@ def main():
     api = Api()
     api._pending_play = play
     in_tray = with_windows and config.load_settings().get("startInTray", False)  # else the window opens in front
-    in_tray = in_tray or bool(play)  # a game from a shortcut starts; Junction waits in the tray
+    in_tray = in_tray or bool(play) or again == "tray"  # a game from a shortcut starts; Junction waits in the tray
     icon = config.resource("web", "icon.ico")
     own_frame = titlebar.prepare()
     window = webview.create_window(
@@ -1710,7 +1753,7 @@ def main():
         traceback.print_exc()
         api._overlay = None
     _keep_on_page(window)
-    _recover_page(window)
+    _recover_page(window, api)
     try:
         from . import tray
         api._tray = tray.Tray(icon, on_open=api.show_window, on_play=api._tray_play, on_quit=api._quit)

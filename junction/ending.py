@@ -3,10 +3,16 @@
 Windows asks every window first, hidden ones too, and one that says no holds the shutdown up. Junction's windows say no
 to being closed (the main one goes to the tray, the overlay hides), so they have to know when it's Windows asking.
 """
+import ctypes
 import traceback
 
 SHUTDOWN = "WindowsShutDown"
 TASK_MANAGER = "TaskManagerClosing"  # also any other program that asks the window to close
+
+
+def shutting_down():
+    """Windows is ending the session right now."""
+    return bool(ctypes.windll.user32.GetSystemMetrics(0x2000))  # SM_SHUTTINGDOWN
 
 
 class Watch:
