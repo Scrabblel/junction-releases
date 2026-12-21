@@ -19,7 +19,7 @@ import time
 import traceback
 from ctypes import wintypes
 
-from . import config, extras, library, pad, playtime, recap, running
+from . import config, ending, extras, library, pad, playtime, recap, running
 from .art import normalize
 
 HOTKEY_NAME = "Alt+J"
@@ -213,6 +213,7 @@ class Overlay:
     def __init__(self, api):
         self._api = api            # app.Api: the library, achievements, the main window
         self._window = None        # the panel (a pywebview window)
+        self._ending = ending.Watch()  # Windows shutting down
         self._dim = None           # the dark layer behind it (a plain Windows Forms window)
         self._ctx = None           # the game it's open over: {"game", "hwnd", "since"}
         self._open = False
@@ -246,6 +247,7 @@ class Overlay:
         else:
             return
         try:
+            self._on_ui(lambda: self._ending.attach(form))
             _tool_window(_handle(form))
             self._on_ui(self._make_dim)
         except Exception:  # noqa: BLE001 - the overlay opens without the dark layer
@@ -417,8 +419,8 @@ class Overlay:
             traceback.print_exc()
 
     def _closing(self):
-        """Alt+F4 on the panel: hide it. It only really closes when Junction quits."""
-        if self._api._quitting:
+        """Alt+F4 on the panel: hide it. It only really closes when Junction quits or Windows shuts down."""
+        if self._api._quitting or self._ending.now:
             return True
         threading.Thread(target=self.close, daemon=True).start()
         return False

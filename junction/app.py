@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import webview
 
-from . import (art, config, ea_account, epic_account, keys, launchers, library, live_store, logs, overlay, pad, playtime,
+from . import (art, config, ea_account, ending, epic_account, keys, launchers, library, live_store, logs, overlay, pad, playtime,
                recap, running, shortcuts, signins, startup, steam_switch, titlebar, ubisoft_account, updates, xbox_progress)
 
 log = logging.getLogger("junction")
@@ -128,6 +128,7 @@ class Api:
         self._installed_sig = None
         self._tray = None
         self._quitting = False
+        self._ending = ending.Watch(lambda: self._tracker.save_now(), (ending.SHUTDOWN, ending.TASK_MANAGER))
         self._retry = None  # the refresh waiting for Steam's block to end
         self._own_frame = False  # True once Junction draws its own title bar
         self._overlay = None  # the overlay over a game (overlay.Overlay)
@@ -1148,25 +1149,11 @@ class Api:
             except Exception:  # noqa: BLE001
                 pass
 
-    def _ending_session(self, sender, args):
-        """Windows asks before shutting down, restarting or signing out (and Task Manager before ending Junction):
-        answer yes instead of hiding in the tray, which held the shutdown up. Save the play time so far now; the
-        window closes, and Junction quits, only when Windows goes ahead. A shutdown that's called off changes nothing."""
-        try:
-            reason = str(args.CloseReason)
-        except Exception:  # noqa: BLE001
-            return
-        if reason in ("WindowsShutDown", "TaskManagerClosing"):
-            args.Cancel = False
-            try:
-                self._tracker.save_now()
-            except Exception:  # noqa: BLE001
-                pass
-
     def _hook_closing(self):
-        """Listen to the window's own closing, after pywebview's handler, to see why it closes."""
+        """Know when it's Windows that closes the window: at a shutdown it closes instead of going to the tray, which
+        held the shutdown up. The play time so far is saved then; Junction quits once Windows goes ahead."""
         try:
-            self._window.native.FormClosing += self._ending_session
+            self._ending.attach(self._window.native)
         except Exception:  # noqa: BLE001
             traceback.print_exc()
 
@@ -1187,7 +1174,7 @@ class Api:
     def _closing(self):
         """Closing the window: hide it in the tray instead, unless that's switched off."""
         settings = config.load_settings()
-        if self._quitting or not self._tray or not settings.get("closeToTray", True):
+        if self._ending.now or self._quitting or not self._tray or not settings.get("closeToTray", True):
             return True
         if ctypes.windll.user32.GetSystemMetrics(0x2000):  # SM_SHUTTINGDOWN: Windows is ending the session
             return True
