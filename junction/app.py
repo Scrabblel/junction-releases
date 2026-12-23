@@ -14,6 +14,7 @@ import logging
 import os
 import queue
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -26,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import webview
 
-from . import (art, config, ea_account, ending, epic_account, keys, launchers, library, live_store, logs, overlay, pad, playtime,
+from . import (art, backup, config, ea_account, ending, epic_account, keys, launchers, library, live_store, logs, overlay, pad, playtime,
                recap, running, shortcuts, signins, startup, steam_switch, titlebar, ubisoft_account, updates, xbox_progress)
 
 log = logging.getLogger("junction")
@@ -130,6 +131,7 @@ class Api:
         self._installed_sig = None
         self._tray = None
         self._quitting = False
+        self._backup = None  # the backup picked to restore, once it's been read
         self._window_asked = threading.Event()  # someone asked for the window (see _start_again)
         self._ending = ending.Watch(lambda: self._tracker.save_now(), (ending.SHUTDOWN, ending.TASK_MANAGER))
         self._retry = None  # the refresh waiting for Steam's block to end
@@ -482,6 +484,8 @@ class Api:
         except ValueError as e:
             return {"error": str(e)}
         except OSError as e:
+            if launch["type"] == "uri" and str(launch["target"]).startswith("origin2:"):  # EA lists your games without its app too
+                return {"error": "The EA app isn't on this PC. Install it from ea.com/ea-app first."}
             return {"error": f"Windows couldn't start it ({e.strerror or e})."}
         return {"ok": True}
 
@@ -929,6 +933,88 @@ class Api:
         """`game_ids`: the game's copies on every launcher, so the overlay has the note whichever one you start."""
         return overlay.save_note(game_ids, text)
 
+    def get_drives(self):
+        """The drives your installed games are on: {"C": {"name", "total", "free"}}, sizes in bytes."""
+        out = {}
+        for g in (self._lib or {}).get("games") or []:
+            letter = (g.get("installDir") or "")[:2].upper() if g.get("installed") else ""
+            if not re.fullmatch("[A-Z]:", letter) or letter[0] in out:
+                continue
+            try:
+                use = shutil.disk_usage(letter + "\\")
+            except OSError:  # a drive that isn't connected now
+                continue
+            name = ctypes.create_unicode_buffer(261)
+            ctypes.windll.kernel32.GetVolumeInformationW(letter + "\\", name, len(name), None, None, None, None, 0)
+            out[letter[0]] = {"name": name.value, "total": use.total, "free": use.free}
+        return out
+
+    # ---------- a backup of all that (see backup.py) ----------
+
+    def _ask_file(self, kind, **k):
+        """Windows' own file window; the path, or None when cancelled."""
+        try:
+            got = self._window.create_file_dialog(kind, file_types=("Junction backup (*.zip)",), **k)
+        except Exception:  # noqa: BLE001 - the window is closing
+            traceback.print_exc()
+            return None
+        got = got[0] if isinstance(got, (tuple, list)) and got else got
+        return os.path.normpath(got) if got else None
+
+    def backup_save(self):
+        """Ask where, and save a backup there: {"ok", "name", "folder"}, {"error"}, or None when cancelled."""
+        path = self._ask_file(webview.FileDialog.SAVE, directory=_documents_folder(),
+                              save_filename=f"Junction backup {datetime.date.today().isoformat()}.zip")
+        if not path:
+            return None
+        path = path if path.lower().endswith(".zip") else path + ".zip"
+        try:
+            backup.save(path)
+        except (OSError, ValueError) as e:
+            log.warning("Couldn't save a backup: %s: %s", type(e).__name__, e)
+            return {"error": "Junction couldn't save the backup there. Try again, or pick another folder."}
+        log.info("Saved a backup")
+        try:
+            with config.settings_lock:
+                s = config.load_settings()
+                s["lastBackup"] = int(time.time())
+                config.save_settings(s)
+        except OSError:  # only the "last backup" line
+            pass
+        return {"ok": True, "name": os.path.basename(path), "folder": os.path.basename(os.path.dirname(path)) or os.path.dirname(path)}
+
+    def backup_pick(self):
+        """Ask for a backup and look inside: what's in it (see backup.about), {"error"}, or None when cancelled.
+        Nothing changes until backup_restore."""
+        self._backup = None
+        path = self._ask_file(webview.FileDialog.OPEN, directory=_documents_folder())
+        if not path:
+            return None
+        try:
+            self._backup = backup.read(path)
+        except backup.NotABackup as e:
+            return {"error": str(e)}
+        return {"ok": True, **backup.about(self._backup)}
+
+    def backup_restore(self):
+        """Put the backup that was picked back. The page loads itself again after this."""
+        b, self._backup = self._backup, None
+        if not b:
+            return {"error": "Pick a backup first."}
+        try:
+            backup.restore(b)
+        except (OSError, ValueError) as e:
+            log.warning("Couldn't restore a backup: %s: %s", type(e).__name__, e)
+            self._backup = b
+            return {"error": "Junction couldn't restore everything just now. Try again in a moment."}
+        log.info("Restored a backup from %s", time.strftime("%Y-%m-%d", time.localtime(b["made"])))
+        if self._overlay:
+            self._overlay._set_enabled(config.load_settings().get("overlay", True))
+        with self._store_lock:
+            self._store = None  # it may be for another country now
+        threading.Thread(target=self._rescan_all, daemon=True).start()
+        return {"ok": True}
+
     # ---------- settings: the API keys, entered in the app ----------
 
     def get_settings(self):
@@ -941,7 +1027,7 @@ class Api:
                 "steamAsksWho": steam_switch.picker_always_shown(),  # Steam shows "Who's playing?" every time it starts
                 "startWithWindows": startup.enabled(), "startInTray": s.get("startInTray", False),
                 "guideButton": s.get("guideButton", True), "overlay": s.get("overlay", True),
-                "overlayKey": overlay.HOTKEY_NAME,
+                "overlayKey": overlay.HOTKEY_NAME, "lastBackup": s.get("lastBackup"),
                 "tray": self._tray is not None, "signins": signins.overview()}
 
     def set_option(self, name, value):
@@ -1282,7 +1368,8 @@ class Api:
             return {"error": f"Junction couldn't reach {label}. Check your internet connection and try again."}
         finally:
             self._sign_in_lock.release()
-        threading.Thread(target=self._background, args=(False,), daemon=True).start()  # fetch the play time now
+        # Fetch the play time now; EA also tells which games you own.
+        threading.Thread(target=self._background, args=(store == "ea",), daemon=True).start()
         return {"ok": True, "name": name}
 
     def sign_out(self, store):
@@ -1637,19 +1724,27 @@ def _to_front(hwnd):
 
 
 def _pictures_folder():
-    """The Pictures folder, wherever Windows keeps it (OneDrive, another drive)."""
+    return _known_folder("33E28130-4E1E-4676-835A-98395C3BC3BB", "Pictures")
+
+
+def _documents_folder():
+    return _known_folder("FDD39AD0-238F-46AF-ADB4-6C85480369C7", "Documents")
+
+
+def _known_folder(guid, name):
+    """One of Windows' own folders, wherever it keeps it (OneDrive, another drive)."""
     try:
         import uuid
-        guid = (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID("33E28130-4E1E-4676-835A-98395C3BC3BB").bytes_le)  # FOLDERID_Pictures
+        folder = (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID(guid).bytes_le)
         out = ctypes.c_wchar_p()
-        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(out)) == 0:
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(folder), 0, None, ctypes.byref(out)) == 0:
             path = out.value
             ctypes.windll.ole32.CoTaskMemFree(out)
             if path:
                 return path
     except Exception:  # noqa: BLE001
         pass
-    return os.path.join(os.path.expanduser("~"), "Pictures")
+    return os.path.join(os.path.expanduser("~"), name)
 
 
 def http_port():

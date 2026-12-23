@@ -1,4 +1,5 @@
-"""Signing in to EA, so Junction can show the play time the EA app counts, and your achievements.
+"""Signing in to EA, so Junction can show the games you own there, the play time the EA app counts, and your
+achievements.
 
 The sign-in is EA's own page in a small Junction window. EA only lets the EA app sign in this way, so
 Junction signs in as the EA app, like the GOG Galaxy EA plugin does: with the EA app's public client id
@@ -11,6 +12,8 @@ import base64
 import datetime
 import hashlib
 import json
+import logging
+import re
 import secrets
 import time
 import urllib.error
@@ -20,6 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import config, pcsign, signins
 from .art import normalize
+
+log = logging.getLogger("junction")
 
 CLIENT = ("JUNO_PC_CLIENT", "4mRLtYMb6vq9qglomWEaT4ChxsXWcyqbQpuBNfMPOYOiDmYYQmjuaBsF2Zp0RyVeWkfqhE9TuGgAw7te")  # the EA app's
 AUTH_URL = "https://accounts.ea.com/connect/auth"
@@ -31,6 +36,18 @@ SIGN_IN_WAIT = 15 * 60   # seconds the sign-in window stays open
 OWNED_QUERY = ("query{me{ownedGameProducts(storefronts:[EA] locale:\"DEFAULT\" paging:{limit:9999,next:null} "
                "productFound:true ownershipMethod:[PURCHASE,REDEMPTION,ENTITLEMENT_GRANT] downloadableOnly:false "
                "entitlementEnabled:true platforms:[PC]){items{originOfferId product{name gameSlug baseItem(availabilities:[VISIBLE]){title}}}}}}")
+# The full games you own, for the library: no add-ons, and no EA Play (that's another ownershipMethod).
+LIBRARY_QUERY = ("query{me{ownedGameProducts(storefronts:[EA] type:[DIGITAL_FULL_GAME,PACKAGED_FULL_GAME] locale:\"DEFAULT\" "
+                 "paging:{limit:9999,next:null} productFound:true ownershipMethod:[PURCHASE,REDEMPTION,ENTITLEMENT_GRANT] "
+                 "downloadableOnly:false entitlementEnabled:true platforms:[PC]){items{originOfferId product{name downloadable "
+                 "gameSlug trialDetails{trialType} baseItem(availabilities:[VISIBLE]){title gameType "
+                 "packArt{largestImage{path}} keyArt{aspect16x9Image{path}}}}}}}}")
+# What the EA app calls each of those: the content id is what its links go by. Public, so no sign-in goes with it.
+OFFERS_QUERY = ("query{{legacyOffers(offerIds:{} locale:\"DEFAULT\"){{offerId:id contentId displayType distributionSubType "
+                "installCheckOverride}}}}")
+NOT_GAMES = re.compile(r"\b(additional content|sound ?track|art ?book)\b", re.I)  # EA has these down as full games
+LIBRARY_FILE = "ea_owned.json"
+LIBRARY_AGE = 3600       # seconds the list of owned games is good for
 # Your achievements in one game (by its offer id), as the EA app shows them. EA gives no pictures and no rarity.
 ACHIEVEMENTS_QUERY = ("query{{achievements(offerId:{} playerPsd:{} showHidden:true locale:\"US\")"
                       "{{achievements{{name description isHidden awardCount date}}}}}}")
@@ -71,6 +88,7 @@ def _name_from(token):
 
 
 def _keep(tok, name=None):
+    _forget_games()  # it may be another account
     signins.put("ea", {"refresh": tok["refresh_token"], "name": name or _name_from(tok["access_token"]) or "EA account"})
 
 
@@ -200,7 +218,7 @@ def _access():
 
 def _query(token, query):
     req = urllib.request.Request(f"{API_URL}?query={urllib.parse.quote(query)}", headers={
-        "Authorization": f"Bearer {token}", "x-client-id": "EAX-JUNO-CLIENT", "referer": "https://pc.ea.com/", "User-Agent": UA})
+        **({"Authorization": f"Bearer {token}"} if token else {}), "x-client-id": "EAX-JUNO-CLIENT", "referer": "https://pc.ea.com/", "User-Agent": UA})
     with urllib.request.urlopen(req, timeout=30) as r:
         body = json.load(r)
     if body.get("errors") and not body.get("data"):
@@ -218,6 +236,77 @@ def _when(text):
 def _owned(token):
     """Your EA games, as EA lists them."""
     return (((_query(token, OWNED_QUERY).get("me") or {}).get("ownedGameProducts") or {}).get("items")) or []
+
+
+def _picture(art, size):
+    """The address of one of EA's pictures, or None."""
+    path = ((art or {}).get(size) or {}).get("path") or ""
+    return path if path.startswith("https://") else None
+
+
+def _full_games(items, offers):
+    """EA's owned products as games: one per game, whichever editions you have of it, without trials, demos and what
+    can't be downloaded. [{"offer", "content", "name", "names", "slug", "check", "cover", "hero"}]"""
+    games = {}
+    for it in items:
+        offer, p = it.get("originOfferId"), it.get("product") or {}
+        base, old = p.get("baseItem") or {}, offers.get(offer) or {}
+        kind = f"{old.get('displayType') or ''} {old.get('distributionSubType') or ''}".lower()
+        if (not offer or p.get("downloadable") is False or (p.get("trialDetails") or {}).get("trialType")
+                or base.get("gameType") not in (None, "BASE_GAME", "COLLECTION")
+                or re.search(r"trial|demo\b|beta|alpha|add_?-?on", kind) or NOT_GAMES.search(p.get("name") or "")):
+            continue
+        # The game's own title, so not "Digital Deluxe"; a collection is called what the collection is called.
+        name = " ".join(((base.get("title") if base.get("gameType") == "BASE_GAME" else None) or p.get("name") or "").split())
+        if not name:
+            continue
+        g = {"offer": offer, "content": old.get("contentId"), "name": name, "names": sorted(_names(it)), "slug": p.get("gameSlug") or "",
+             "check": old.get("installCheckOverride"), "cover": _picture(base.get("packArt"), "largestImage"),
+             "hero": _picture(base.get("keyArt"), "aspect16x9Image"),
+             # The edition to install: one the EA app knows as a full game (an extra can have the same page).
+             "full": old.get("displayType") == "FullGame" and bool(old.get("contentId"))}
+        same = games.setdefault(g["slug"] or offer, g)
+        if same is not g:
+            names = sorted({*same["names"], *g["names"]})
+            if g["full"] and not same["full"]:
+                games[g["slug"]] = same = g
+            same["names"] = names
+    return list(games.values())
+
+
+def owned_games(max_age=LIBRARY_AGE):
+    """Your EA games, installed or not, as _full_games gives them; [] when not signed in. Asked once an hour at most.
+    When EA doesn't answer, or the sign-in has run out, the last list stays."""
+    saved = signins.get("ea")
+    if not saved:
+        return []
+    who = saved.get("name")
+    kept = config.read_cache(LIBRARY_FILE) or {}
+    if kept.get("who") != who:
+        kept = {}
+    if kept and 0 <= time.time() - kept["at"] < max_age:
+        return kept["games"]
+    try:
+        me = _query(_access(), LIBRARY_QUERY).get("me")
+        if not me or not isinstance((me.get("ownedGameProducts") or {}).get("items"), list):
+            raise ValueError("EA didn't send a list of games.")
+        items = [i for i in me["ownedGameProducts"]["items"] if isinstance(i, dict)]
+        ids, offers = [i["originOfferId"] for i in items if i.get("originOfferId")], {}
+        for at in range(0, len(ids), 50):
+            got = _query(None, OFFERS_QUERY.format(json.dumps(ids[at:at + 50]))).get("legacyOffers") or []
+            offers.update({o["offerId"]: o for o in got if o})
+        games = _full_games(items, offers)
+    except (*config.NET_ERRORS, SignInError, TimeoutError, ValueError, KeyError, TypeError, AttributeError) as e:
+        log.warning("Your EA games: %s: %s", type(e).__name__, e)
+        return kept.get("games") or []
+    log.info("EA lists %d products you own: %d games", len(items), len(games))
+    if (signins.get("ea") or {}).get("name") == who:  # not signed out (or in as someone else) meanwhile
+        config.write_cache(LIBRARY_FILE, {"who": who, "at": time.time(), "games": games})
+    return games
+
+
+def _forget_games():
+    config.write_cache(LIBRARY_FILE, {})
 
 
 def _names(item):
@@ -287,5 +376,11 @@ def achievement_list(name):
     return {"list": [[n, d, int(h), None, -1, -1, None, None] for n, d, h, _ in v], "who": {"ea": [at for *_, at in v]}}
 
 
+def signed_in():
+    """Is there an EA sign-in (also one that has run out)?"""
+    return bool(signins.get("ea"))
+
+
 def sign_out():
     signins.put("ea", None)
+    _forget_games()

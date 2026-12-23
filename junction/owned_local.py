@@ -1,4 +1,5 @@
-"""Games owned on GOG, Epic and Ubisoft that aren't installed, read from the launchers' own files.
+"""Games owned on GOG, Epic, Ubisoft and EA that aren't installed. EA keeps no list on the PC, so its games come
+from EA itself when you're signed in (see ea_account.py); the others are read from the launchers' own files.
 
 No login and no API key: each launcher keeps a copy of your library on disk.
 - GOG Galaxy: its SQLite database (storage/galaxy-2.0.db).
@@ -23,9 +24,11 @@ import shutil
 import sqlite3
 import struct
 import tempfile
+import urllib.parse
 import winreg
 
-from .art import normalize
+from . import config, ea_account
+from .art import normalize, remade
 from .launchers import HKLM, UNINSTALL_KEYS, _game, _reg_values
 
 # Epic library entries that are tools or extras rather than games.
@@ -303,8 +306,60 @@ def _add(games, launcher, key, name, install_uri, cover_url):
     return g
 
 
+def _ea_folder(check):
+    """Where EA says a game would be installed: "[HKEY_LOCAL_MACHINE\\SOFTWARE\\EA Games\\X\\Install Dir]x.exe" is a
+    place in the registry that holds the folder. None when it isn't there."""
+    m = re.match(r"\[HKEY_LOCAL_MACHINE\\(SOFTWARE\\.+)\\([^\\\]]+)\]", check or "", re.I)
+    if not m:
+        return None
+    for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
+        try:
+            with winreg.OpenKey(HKLM, m.group(1), 0, winreg.KEY_READ | view) as k:
+                folder = winreg.QueryValueEx(k, m.group(2))[0]
+            if isinstance(folder, str) and folder.strip():
+                return os.path.normcase(os.path.normpath(folder.strip()))
+        except OSError:
+            pass
+    return None
+
+
+def _add_ea(games, s):
+    """The EA games you own but haven't installed. An installed one is known by Windows' uninstall entry and an owned
+    one by EA's offer, so each remembers the other as its `alias`: the page then knows it's the same game."""
+    owned = ea_account.owned_games()
+    if not owned:
+        return
+    same = lambda name: (normalize(name), remade(name))  # noqa: E731
+    here = [g for g in games if g["launcher"] == "ea"]
+    by_name = {same(g["name"]): g for g in here}
+    by_folder = {os.path.normcase(os.path.normpath(g["installDir"])): g for g in here if g["installDir"]}
+    was = config.read_cache("ea_ids.json") or {}  # {offer: the id it has when it's installed}
+    before, added = dict(was), set()
+    for o in owned:
+        s["games"] += 1
+        names = {same(n) for n in (o["name"], *o["names"])}
+        g = by_folder.get(_ea_folder(o["check"])) or next((by_name[n] for n in names if n in by_name), None)
+        if g:
+            g.setdefault("alias", []).append(f"ea:{o['offer']}")
+            was[o["offer"]] = g["id"]
+            continue
+        if same(o["name"]) in added:
+            continue
+        added.add(same(o["name"]))
+        # The EA app opens its install window for a game that isn't installed. Without the id it goes by: its library.
+        uri = (f"origin2://game/launch?offerIds={urllib.parse.quote(str(o['content']), safe='')}&autoDownload=1"
+               if o["content"] else "origin2://library/open")
+        g = _add(games, "ea", o["offer"], o["name"], uri, None)
+        g["spareArt"] = {k: o[k] for k in ("cover", "hero") if o[k]}  # for a game that isn't on Steam
+        if o["offer"] in was:
+            g["alias"] = [was[o["offer"]]]
+        s["added"] += 1
+    if was != before:
+        config.write_cache("ea_ids.json", was)
+
+
 def add_owned(games):
-    """Add the uninstalled games owned on GOG, Epic and Ubisoft to `games` (from launchers.find_all).
+    """Add the uninstalled games owned on GOG, Epic, Ubisoft and EA to `games` (from launchers.find_all).
 
     Returns {launcher: {"games": owned count, "added": not-installed count, "error"?: str}}.
     """
@@ -332,6 +387,12 @@ def add_owned(games):
             _add(games, launcher, key, name, uri, cover)
             have_names.add(normalize(name))
             s["added"] += 1
+    if ea_account.signed_in():
+        s = summary["ea"] = {"games": 0, "added": 0}
+        try:
+            _add_ea(games, s)
+        except Exception as e:  # noqa: BLE001 - EA's answer looks different: the scan goes on without it
+            s["error"] = f"{type(e).__name__}: {e}"
     games.sort(key=lambda g: g["name"].lower())
     return summary
 

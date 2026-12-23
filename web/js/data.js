@@ -100,6 +100,8 @@ function buildTitles() {
     for (const c of cs) titleOf.set(c.id, t);
     return t;
   });
+  // An EA game has another id once it's installed: the old one still leads to it.
+  for (const t of titles) for (const c of t.copies) for (const id of c.alias || []) if (!titleOf.has(id)) titleOf.set(id, t);
 }
 // A game's play time over its copies. Ubisoft Connect and the EA app count every session of a game, also the ones
 // started through Steam (those games run through their app from any store), so their total isn't added to another
@@ -111,8 +113,9 @@ function titleMinutes(cs) {
 }
 // Favourites, collections and hidden games match a game by any of its ids. A game's own id changes when a copy in
 // another launcher comes or goes, so what's saved is every id that stays put: each copy's id and the title's key.
-const idsOf = t => [t.id, `title:${t.key}`, ...t.copies.map(c => c.id)];
-const keepIds = t => [...new Set([`title:${t.key}`, ...t.copies.map(c => c.id)])];
+const copyIds = t => t.copies.flatMap(c => [c.id, ...(c.alias || [])]);
+const idsOf = t => [t.id, `title:${t.key}`, ...copyIds(t)];
+const keepIds = t => [...new Set([`title:${t.key}`, ...copyIds(t)])];
 const launcherNames = t => [...new Set(t.copies.map(c => lib.launchers[c.launcher]))].join(' + ');
 const activeCopy = t => t.copies.find(c => c.id === state.copy[t.id]) || t.copies[0];
 

@@ -6,7 +6,7 @@
 // Notes per game, kept in a file of their own: {copy id: {text, at}}. Null until they've been read.
 let gameNotes = null, notesAsking = null;
 // Saved for every copy of the game, so the overlay has it whichever one you start; the one written last counts.
-const noteOf = t => t.copies.map(c => gameNotes?.[c.id]).filter(n => n?.text).sort((a, b) => (b.at || 0) - (a.at || 0))[0]?.text || '';
+const noteOf = t => copyIds(t).map(id => gameNotes?.[id]).filter(n => n?.text).sort((a, b) => (b.at || 0) - (a.at || 0))[0]?.text || '';
 let noteSave = null;  // {ids, text, timer}: typed, not saved yet
 let noteTyped = 0;    // goes up with every change here, so notes read before it can't undo it
 function saveGameNote() {
@@ -79,7 +79,7 @@ const overShots = t => {
 };
 // Minutes in each of the last twelve months: Steam Replay's months or the days on this PC, whichever saw more.
 function gameMonths(t) {
-  const ids = t.copies.map(c => c.id), now = new Date();
+  const ids = copyIds(t), now = new Date();
   return Array.from({ length: 12 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1), key = dayKey(d).slice(0, 7);
     let days = 0, month = 0;
@@ -111,7 +111,7 @@ function overFriends(t) {
     ${all.length > 5 ? '<button class="link-btn" data-game-tab="details">Everyone who has it</button>' : ''}</section>`;
 }
 const overNote = t => `<section class="card"><h2><label for="game-note">Your note</label> <i id="note-saved"></i></h2>
-    <textarea id="game-note" data-copies="${esc(t.copies.map(c => c.id).join('|'))}" spellcheck="false" maxlength="4000" aria-label="Note for ${esc(t.name)}" placeholder="Where you left off, a code, what to do next…"${host.inApp && !gameNotes ? ' disabled' : ''}>${esc(noteOf(t))}</textarea>
+    <textarea id="game-note" data-copies="${esc(copyIds(t).join('|'))}" spellcheck="false" maxlength="4000" aria-label="Note for ${esc(t.name)}" placeholder="Where you left off, a code, what to do next…"${host.inApp && !gameNotes ? ' disabled' : ''}>${esc(noteOf(t))}</textarea>
     <p class="note">Also in the overlay while you play.</p></section>`;
 const overAbout = (t, b) => `<section class="card"><div class="card-head"><h2>About</h2><button class="link-btn" data-game-tab="details">Details</button></div>
     <dl class="over-facts">${[['Released', t.released && releasedLabel(t.released)], ['On Steam', t.score != null && t.scoreCount > 0 && `${t.score}% positive`],

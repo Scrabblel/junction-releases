@@ -41,6 +41,7 @@ async function render() {
   }
   render.prev = { ...state.view };
   if (state.view.name !== 'game' && state.view.name !== 'price') main.style.removeProperty('--game');
+  if (firstScan) return scanPage();  // no games to show yet
   if (section === 'stats' && state.view.name !== 'game') return renderStats();
   // A deal on Classic's Home opens its store page, which stays under Home (Back returns there).
   if (section === 'home' && state.view.name === 'price') {

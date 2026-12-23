@@ -129,6 +129,8 @@ async function profileMenu(page = 'main') {
         ['Junction now opens its window when it starts with Windows.', 'Junction now stays in the tray when it starts with Windows.']),
         info: 'When Junction starts with Windows, it opens its window. With this on, it waits in the tray instead, '
           + 'by the clock, until you open it.' },
+      { label: 'Your data', heading: true },
+      { label: 'Back up and restore', value: info.lastBackup ? new Date(info.lastBackup * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'Never', run: () => (closeMenu(), backupDialog()) },
     ].filter(Boolean) : [] },
     help: { title: 'Help', items: [
       { icon: PM.spark, label: 'Set up Junction again', run: () => (closeMenu(), setupWizard()) },
@@ -397,7 +399,7 @@ function signInRow(info, store, label) {
   const s = info.signins?.[store];
   const now = () => (!s ? 'Sign in' : s.expired ? 'Sign in again' : s.name);
   return { icon: launcherIcon(store), label, value: now(),
-    info: `Signed in, Junction shows the play time and achievements ${label} counts for your games. The sign-in stays on this PC, encrypted.`,
+    info: `Signed in, Junction shows ${store === 'ea' ? 'the games you own there, and ' : ''}the play time and achievements ${label} counts for your games. The sign-in stays on this PC, encrypted.`,
     run: async b => {
     const v = b.querySelector('.pm-val'), menu = b.closest('#ctx');
     if (signInRow.busy) return;  // its window is open: pressing again changes nothing
@@ -407,7 +409,7 @@ function signInRow(info, store, label) {
       await host.signOut(store).catch(() => null);
       if (lib.signins) { delete lib.signins[store]; checkSignIns(); }
       if ($('#ctx') === menu) closeMenu();
-      return toast(`Signed out of ${label}. Its play time leaves your library in a moment.`, store);
+      return toast(`Signed out of ${label}. Its play time${store === 'ea' ? ' and the games you haven’t installed leave' : ' leaves'} your library in a moment.`, store);
     }
     if (s?.expired) b.dataset.sure = '1';
     v.textContent = 'Signing in…';
@@ -417,7 +419,7 @@ function signInRow(info, store, label) {
     if (!res?.ok) { v.textContent = s?.expired ? 'Sign out?' : now(); return toast(res?.error || 'Junction couldn’t sign in. Try again.'); }
     if (lib.signins) { lib.signins = { ...lib.signins, [store]: { name: res.name, expired: false } }; checkSignIns(); }
     if ($('#ctx') === menu) closeMenu();
-    toast(`Signed in as ${res.name}. ${label} play time shows up in a moment.`, store);
+    toast(`Signed in as ${res.name}. ${store === 'ea' ? 'Your EA games and play time show' : `${label} play time shows`} up in a moment.`, store);
   } };
 }
 async function removeAccount(btn) {

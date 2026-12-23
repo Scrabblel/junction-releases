@@ -64,6 +64,7 @@ const ACTIONS = [
   ['Steam API keys', () => keysDialog('steam')],
   ['Prices key (IsThereAnyDeal)', () => keysDialog('prices')],
   ['Cover art key (SteamGridDB)', () => keysDialog('art')],
+  ['Back up and restore', () => backupDialog()],
   ['Switch theme', () => $('#theme-btn').click()],
   ['Layout: large covers', () => { prefs.density = 'covers'; savePrefs(); render(); }],
   ['Layout: small covers', () => { prefs.density = 'compact'; savePrefs(); render(); }],

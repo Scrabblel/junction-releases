@@ -25,6 +25,7 @@ const STAT_CARDS = [
   { id: 'launcherHours', group: 'what', name: 'Hours per launcher', on: true, opts: { period: ['all', 'year', 'd30'] }, draw: launcherHoursCard },
   { id: 'launchers', group: 'what', name: 'Games per launcher', on: true, draw: launchersCard },
   { id: 'space', group: 'space', name: 'Free up space', about: 'Installed games you haven’t played in two months.', on: true, draw: spaceCard },
+  { id: 'drives', group: 'space', name: 'Disk space per drive', about: 'How full each drive is, and its biggest games, with a button to uninstall them.', on: false, opts: { top: [5, 10, 20] }, draw: drivesCard },
   { id: 'disk', group: 'space', name: 'Disk space per launcher', about: 'How much space each launcher’s installed games take.', on: false, draw: diskCard },
   { id: 'wishlist', group: 'space', name: 'Wishlist', about: 'How many games, how many on sale, and what they cost together.', on: false, draw: wishlistCard },
 ];
@@ -271,6 +272,48 @@ function diskCard(s) {
   const rows = Object.entries(per).sort((a, b) => b[1] - a[1]), total = rows.reduce((n, [, v]) => n + v, 0);
   return cardHtml(s, 'Disk space per launcher', rows.length ? statBars(rows.map(([l, v]) => ({ label: lib.launchers[l] || l, v, c: lineVar(l) })), size)
     : '<p class="note">No sizes known for your installed games.</p>', total ? size(total) : '');
+}
+// How full the drives are, from Windows: asked when the card shows, again after a minute or when the library changed.
+const drives = { at: 0, scan: 0, v: null };
+function askDrives() {
+  if (!host.inApp || (Date.now() - drives.at < 60e3 && drives.scan === lib.scannedAt)) return;
+  Object.assign(drives, { at: Date.now(), scan: lib.scannedAt });
+  host.drives().then(v => {
+    if (!v || JSON.stringify(v) === JSON.stringify(drives.v)) return;
+    drives.v = v;
+    if (state.view.name === 'stats') redrawWhenFree($('#main').scrollTop);
+  }).catch(() => {});
+}
+const space = b => (b >= 1000 * 2 ** 30 ? `${(b / 2 ** 40).toFixed(1)} TB` : b >= 2 ** 30 ? `${Math.round(b / 2 ** 30)} GB` : size(b));
+function drivesCard(s) {
+  askDrives();
+  const per = {}, seen = new Set();
+  for (const t of titles) for (const c of t.copies) {
+    const dir = (c.installDir || '').toLowerCase(), d = dir.slice(0, 1).toUpperCase();
+    if (!isInstalled(c) || !c.sizeBytes || !/^[a-z]:/.test(dir) || seen.has(dir)) continue;
+    seen.add(dir);  // two launchers can list the same folder
+    const p = per[d] ??= { bytes: 0, games: new Map() };
+    p.bytes += c.sizeBytes;
+    if (!isHidden(t)) p.games.set(t, (p.games.get(t) || 0) + c.sizeBytes);
+  }
+  const letters = Object.keys(per).sort();
+  if (!letters.length) return cardHtml(s, 'Disk space per drive', '<p class="note">No sizes known for your installed games.</p>');
+  const body = letters.map(d => {
+    const p = per[d], v = drives.v?.[d], list = [...p.games].sort((a, b) => b[1] - a[1]), top = list.slice(0, cardOpt(s, 'top')), max = top[0]?.[1] || 1;
+    // Windows' own numbers and the games' folders are measured apart, so keep the parts within the whole.
+    const other = v ? Math.max(0, v.total - v.free - p.bytes) : 0, low = v && v.free < v.total * .1;
+    return `<div class="drive">
+      <h3>${esc(v?.name ? `${v.name} (${d}:)` : `Drive ${d}:`)}${v ? `<span class="${low ? 'low' : ''}">${space(v.free)} free of ${space(v.total)}</span>` : ''}</h3>
+      ${v ? `<div class="dv-split" role="img" aria-label="${esc(`Games ${space(p.bytes)}, everything else ${space(other)}, free ${space(v.free)}`)}">
+        <i class="dv-games" style="flex-grow:${p.bytes}"></i><i class="dv-other" style="flex-grow:${other}"></i><i class="dv-free" style="flex-grow:${v.free}"></i></div>` : ''}
+      <div class="gm-key dv-key"><small><i class="dv-games"></i>Games ${space(p.bytes)}</small>${v ? `<small><i class="dv-other"></i>Everything else ${space(other)}</small><small><i class="dv-free"></i>Free ${space(v.free)}</small>` : ''}</div>
+      <div class="bars">${top.map(([t, b]) => `<div class="dv-row">
+        <button data-open="${esc(t.id)}" class="bar-row" style="${lineVar(t.launcher)}"><span class="bl">${esc(t.name)}</span><span class="bt"><i style="width:${(b / max * 100).toFixed(1)}%"></i></span><span class="bv">${esc(size(b))}</span></button>
+        ${uninstallable(t).length ? `<button class="icon-btn" data-uninstall="${esc(t.id)}" aria-label="Uninstall ${esc(t.name)}" title="Uninstall">${ICON.trash}</button>` : '<span></span>'}</div>`).join('')}</div>
+      ${list.length > top.length ? `<p class="note">And ${list.length - top.length} smaller ${list.length - top.length === 1 ? 'game' : 'games'}.</p>` : ''}
+    </div>`;
+  }).join('');
+  return cardHtml(s, 'Disk space per drive', body, '', 'Junction measures your games’ folders once a day. The launcher uninstalls a game; Junction asks you first.');
 }
 function wishlistCard(s) {
   if (!store) return cardHtml(s, 'Wishlist', `<p class="note">Open the Store once and your wishlist’s prices show here.</p>`);

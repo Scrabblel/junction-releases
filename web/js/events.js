@@ -6,6 +6,8 @@ document.addEventListener('click', e => {
     if (card) { e.preventDefault(); return pickCard(card, e.shiftKey); }
   }
   if (e.target.closest?.('#recap-open')) return yearRecap();
+  const rid = e.target.closest?.('[data-uninstall]');  // Stats' disk space
+  if (rid) return uninstallDialog(findGame(rid.dataset.uninstall));
   const stop = e.target.closest('[data-stop]');
   if (stop) { e.preventDefault(); return stopDialog(stop.dataset.stop); }
   const running = e.target.closest('.pill.running');
@@ -542,7 +544,7 @@ function focusKey(el) {
   if (!el || el === document.body || !$('#app').contains(el)) return null;
   let sel = null;
   if (el.id) sel = `#${CSS.escape(el.id)}`;
-  else for (const a of ['data-focus', 'data-sfocus', 'data-sf-feat', 'data-sfwish', 'data-open', 'data-price', 'data-menu', 'data-quick', 'data-cl-pick', 'data-cl-filter', 'data-swish', 'data-nav', 'data-game-tab', 'data-update', 'data-see', 'data-browse', 'data-scope', 'data-pop', 'data-line', 'data-line-clear', 'data-density', 'data-shop', 'data-genre', 'data-unlib', 'data-unfilter', 'data-shot', 'data-wish-dlc', 'data-lib-genre', 'data-store-tab', 'data-edit-home', 'data-lt-to', 'data-lt-step', 'href']) {
+  else for (const a of ['data-focus', 'data-sfocus', 'data-sf-feat', 'data-sfwish', 'data-open', 'data-price', 'data-menu', 'data-quick', 'data-cl-pick', 'data-cl-filter', 'data-swish', 'data-nav', 'data-game-tab', 'data-update', 'data-see', 'data-browse', 'data-scope', 'data-pop', 'data-line', 'data-line-clear', 'data-density', 'data-shop', 'data-genre', 'data-unlib', 'data-unfilter', 'data-shot', 'data-wish-dlc', 'data-lib-genre', 'data-store-tab', 'data-edit-home', 'data-lt-to', 'data-lt-step', 'data-uninstall', 'href']) {
     const v = el.getAttribute(a);
     if (v != null) { sel = `${el.closest('#focus') ? '#focus ' : ''}${el.tagName.toLowerCase()}[${a}="${CSS.escape(v)}"]`; break; }
   }
@@ -600,7 +602,14 @@ window.junctionRefresh = async (what, info) => {
   }
 };
 // First start in the app: say what the scan is doing.
+let firstScan = false, scanMessage = 'Starting…';  // while it runs, every page shows this (see render)
+function scanPage() {
+  $('#main').innerHTML = `<div class="page boot"><div class="empty-card">
+    <span class="ei">${ICON.search}</span><b>Finding your games</b><p id="scan-progress" role="status">${esc(scanMessage)}</p>
+    <p>The first scan takes a minute or two; after that Junction opens straight away.</p></div></div>`;
+}
 window.junctionProgress = msg => {
+  scanMessage = msg;
   const el = document.getElementById('scan-progress');
   if (el) el.textContent = msg;
 };

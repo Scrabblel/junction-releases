@@ -12,13 +12,14 @@ addEventListener('error', e => {
 });
 addEventListener('unhandledrejection', e => logPageError(`Unhandled: ${e.reason?.stack || e.reason}`));
 const host = {
+  // Junction's own window (WebView2), not a browser: known from the start, before the app has connected.
+  inWindow: location.protocol === 'file:' || !!window.chrome?.webview,
   inApp: false,
   async ready() {
     if (!(window.pywebview && window.pywebview.api)) await new Promise(resolve => {
       const done = () => resolve();
       window.addEventListener('pywebviewready', () => { this.inApp = true; done(); }, { once: true });
-      // Opened as a file, the page is the desktop app's: give the app time to connect.
-      setTimeout(done, location.protocol === 'file:' ? 15000 : 400);
+      setTimeout(done, this.inWindow ? 15000 : 400);  // in its own window, give the app time to connect
     });
     else this.inApp = true;
     if (this.inApp) pageErrors.splice(0).forEach(m => this.logError(m));
@@ -145,6 +146,11 @@ const host = {
   // Your note for each game, and saving one.
   async notes() { return this.inApp ? window.pywebview.api.get_notes() : null; },
   async saveNote(ids, text) { return this.inApp ? window.pywebview.api.save_note(ids, text) : null; },
+  // A backup of what's yours: saving one, and picking and restoring one (Windows' own file window opens for it).
+  async backupSave() { return this.inApp ? window.pywebview.api.backup_save() : null; },
+  async backupPick() { return this.inApp ? window.pywebview.api.backup_pick() : null; },
+  async backupRestore() { return this.inApp ? window.pywebview.api.backup_restore() : null; },
+  async drives() { return this.inApp ? window.pywebview.api.get_drives() : null; },
   async playStats() { return this.inApp ? window.pywebview.api.play_stats() : null; },
   async savePicture(rect, name) { return this.inApp ? window.pywebview.api.save_picture(rect, name) : null; },
   // A game asked for from a desktop shortcut or the taskbar while Junction started; and making such a shortcut.
@@ -161,6 +167,7 @@ const INSTALL_VIA = {
   steam: ['INSTALL asks Steam to download the game.', n => `Steam is opening the download for ${n}.`],
   epic: ['INSTALL opens the Epic Games Launcher on the game, ready to install.', n => `The Epic Games Launcher is opening ${n}.`],
   gog: ["INSTALL opens the game's page in GOG Galaxy. Click Install there.", n => `GOG Galaxy is opening ${n}.`],
+  ea: ['INSTALL opens the EA app, ready to install the game.', n => `The EA app is opening the install for ${n}.`],
   ubisoft: ['INSTALL asks Ubisoft Connect to install the game.', n => `Ubisoft Connect is opening the install for ${n}.`],
 };
 

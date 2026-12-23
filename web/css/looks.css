@@ -14,8 +14,8 @@ html[data-style="glass"] :is(.ctx, .dialog, .toast, .pad-hints, .palette, .pop-p
   background: rgb(20 26 36 / .74); border-color: rgb(255 255 255 / .14); backdrop-filter: blur(26px) saturate(1.4);
 }
 html[data-style="glass"] .scrim { background: rgb(4 6 10 / .45); backdrop-filter: blur(6px); }
-html[data-style="glass"] :is(.btn, .icon-btn, .seg, .pill:not(.primary)) { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .14); backdrop-filter: blur(12px); }
-html[data-style="glass"] :is(.btn, .icon-btn, .pill:not(.primary)):hover { background: rgb(255 255 255 / .18); }
+html[data-style="glass"] :is(.btn:not(.primary, .danger), .icon-btn, .seg, .pill:not(.primary)) { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .14); backdrop-filter: blur(12px); }
+html[data-style="glass"] :is(.btn:not(.primary, .danger), .icon-btn, .pill:not(.primary)):hover { background: rgb(255 255 255 / .18); }
 html[data-style="glass"] { --tint: .5; }
 /* A frosted pane over the left of the art, where the game's name and buttons sit, and a frosted shelf under the rows. */
 html[data-style="glass"] :is(.home, .gamepage) .backdrop::before {

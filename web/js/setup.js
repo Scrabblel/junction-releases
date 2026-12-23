@@ -42,7 +42,8 @@ async function setupWizard() {
         ${optional ? `Pick how it looks, where you buy your games, and ${optional}.` : 'Just pick how it looks and where you buy your games.'}</p>
       ${found.length ? `<div class="setup-found" aria-label="Found on this PC">
         ${found.map(([l, n]) => `<span class="setup-launcher" style="${lineVar(l)}"><i></i>${esc(lib.launchers[l] || l)} <b>${n} ${n === 1 ? 'game' : 'games'}</b></span>`).join('')}
-      </div>` : '<p class="hint">Junction didn’t find any launchers yet. Install one, then choose Rescan launchers under your profile picture.</p>'}`,
+      </div>` : '<p class="hint">Junction didn’t find any launchers yet. Install one, then choose Rescan launchers under your profile picture.</p>'}
+      <button type="button" class="link-btn" id="setup-backup">Moving from another PC? Restore a backup</button>`,
     layout: () => `
       <h2>How should Junction look?</h2>
       <p class="hint">You see the layout behind this window as soon as you pick it. You can switch any time in Preferences.</p>
@@ -64,7 +65,7 @@ async function setupWizard() {
         With this on, Junction turns that question off in Steam, also for when you open Steam yourself. You can change it later in Preferences.</p>` : ''),
     signins: () => `
       <h2>Your other launchers</h2>
-      <p class="hint">Signed in, Junction shows the play time and achievements ${listOf(signIns.map(k => SIGN_IN_NAMES[k]))} count${signIns.length === 1 ? 's' : ''}.
+      <p class="hint">Signed in, Junction shows the play time and achievements ${listOf(signIns.map(k => SIGN_IN_NAMES[k]))} count${signIns.length === 1 ? 's' : ''}${signIns.includes('ea') ? ', and the EA games you own' : ''}.
         You sign in on their own page; Junction never sees your password.</p>
       <div class="setup-signins">${signIns.map(k => {
         const s = info.signins?.[k], done = s && !s.expired;
@@ -101,6 +102,10 @@ async function setupWizard() {
       </div>`;
     const dlg = $('#layer .dialog');
     wireKeys(dlg);
+    if ($('#setup-backup')) $('#setup-backup').onclick = async () => {
+      const res = await pickBackup(setupWizard);
+      if (res?.error) toast(res.error);
+    };
     if (steps[i] === 'country') {
       host.setCountry(info.country);  // the one shown first counts as chosen too
       wireCountryPicker(dlg, () => info.country, info.windowsRegion, code => {

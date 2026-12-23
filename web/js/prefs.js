@@ -10,7 +10,12 @@ function loadPrefs(saved) {
                      uninstalledOpen: true, showFilters: false, accountsOpen: false, playWith: {}, wishAdded: {}, wishSort: 'cut',
                      trailers: true, trailersFocus: true, smartCollections: false, smart: [], statsCards: null, storeSections: null, homeSections: null, notInterested: [] };
   try {
-    const p = Object.assign(defaults, saved || JSON.parse(localStorage.getItem(PREFS_KEY)) || {});
+    const start = { ...defaults }, p = Object.assign(defaults, saved || JSON.parse(localStorage.getItem(PREFS_KEY)) || {});
+    // A list that isn't one (a file changed by hand, a damaged backup) would stop every page: start that one over.
+    for (const k in start) {
+      const list = Array.isArray(start[k]) || /^(stats|store|home)(Cards|Sections)$/.test(k);
+      if (list ? !Array.isArray(p[k]) && p[k] !== start[k] : start[k] && typeof start[k] === 'object' && (!p[k] || typeof p[k] !== 'object')) p[k] = start[k];
+    }
     for (const l of LAUNCHER_ORDER) {
       if (!p.launcherOrder.includes(l)) p.launcherOrder.splice(Math.min(LAUNCHER_ORDER.indexOf(l), p.launcherOrder.length), 0, l);
     }

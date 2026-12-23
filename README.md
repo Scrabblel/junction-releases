@@ -20,7 +20,7 @@ Junction is free and open source, under the GPL-3.0. The code is in this reposit
 - **Several Steam accounts?** Junction knows which account owns each game and switches Steam over for you when you press Play.
 - **Play time and achievements together:** play time from every launcher, and achievements from Steam, GOG, Epic, EA and Ubisoft.
 - **A store that compares prices** across the official stores for your country, in your currency. It shows a year of price history, the lowest price ever, the free games the launchers are giving away, and a wishlist that tells you when a game goes on sale.
-- **Stats** about what you play, with cards you choose, order and set up yourself (**Edit Stats**): your hours this week and this month (and any month before), genres by month, hours per launcher, when you play, streaks, sessions, achievements you almost have, this year against last year, and more. There's also a **year recap**: your hours and most played, your genre, the games new to you, your longest streak, where you played, what you unlocked and your rarest achievement, ending on a card you can save as a picture. In December and January, Junction offers it once when it starts. **Favourites** and your own **collections**, plus **smart collections** that fill themselves (turn them on in Preferences).
+- **Stats** about what you play, with cards you choose, order and set up yourself (**Edit Stats**): your hours this week and this month (and any month before), genres by month, hours per launcher, when you play, streaks, sessions, achievements you almost have, this year against last year, how full each drive is (with a button to uninstall the biggest games), and more. There's also a **year recap**: your hours and most played, your genre, the games new to you, your longest streak, where you played, what you unlocked and your rarest achievement, ending on a card you can save as a picture. In December and January, Junction offers it once when it starts. **Favourites** and your own **collections**, plus **smart collections** that fill themselves (turn them on in Preferences).
 - **Three layouts:** Console (big covers, made for a controller), Classic (your games in a list on the left) and Big screen (full screen, for your TV). Plus a few styles, in light or dark.
 - **Full controller support**, as well as mouse and keyboard.
 
@@ -49,8 +49,8 @@ That's it: your games are ready to play. You can change all of this later under 
 - **Home** shows the games you played last, with their news and achievements (in Classic, also the best deals for you). **Library** has all your games, which you can filter, sort and search. **Store**, **Wishlist** and **Stats** are in the bar at the top.
 - **Open a game** for its page: Play or Install, play time, achievements, news, screenshots and details. When you own a game on more than one launcher, you choose which copy to start.
 - **Your profile picture (top right)** holds everything else:
-  - **Accounts and keys:** your Steam accounts and keys, and *Play time from launchers*. Sign in to Epic, EA or Ubisoft there to see the play time (and the achievements) those launchers keep.
-  - **Preferences:** **Look** (layout, style and theme), **Trailers** (whether they play by themselves, and only while Junction is the window you're using, handy on a second monitor) and **App** (the tray, the **Xbox button**, the **overlay**, starting with Windows) each have a page of their own; smart collections, the country for prices and **Skip Steam's account picker** sit on Preferences itself.
+  - **Accounts and keys:** your Steam accounts and keys, and *Play time from launchers*. Sign in to Epic, EA or Ubisoft there to see the play time (and the achievements) those launchers keep, and the EA games you own.
+  - **Preferences:** **Look** (layout, style and theme), **Trailers** (whether they play by themselves, and only while Junction is the window you're using, handy on a second monitor) and **App** (the tray, the **Xbox button**, the **overlay**, starting with Windows, **Back up and restore**) each have a page of their own; smart collections, the country for prices and **Skip Steam's account picker** sit on Preferences itself.
   - **Rescan launchers**, after you install a new launcher or game.
   - **Help:** check for updates, **Report a problem** and **Suggest something**.
 - **The overlay, while you play:** press the Xbox button or **Alt+J** in a game from your library, and a panel slides in at the side: how long you've played (this session, today, in total), the game's achievements (the ones you got this session and the next ones most players get), your Steam friends who are online, a note for the game that's there again next time, a reminder to stop after a while, and buttons to open Junction or close the game. Press B, Esc or the same button to go back. It works over games in a window or in borderless full screen; a game in exclusive full screen steps aside while it's open. It's Junction's own window on top, nothing goes into the game, so anti-cheat has no reason to mind.
@@ -83,7 +83,8 @@ The Epic, EA and Ubisoft sign-ins work the same unofficial way as Playnite and H
 
 ## Good to know
 
-- **EA app, Rockstar Games and Battle.net:** Junction only sees the games you have installed, not the ones you own but haven't downloaded.
+- **EA games** you own but haven't installed show up once you sign in to EA (your profile picture → **Accounts and keys**). EA Play games and trials aren't listed. Without signing in, Junction only sees the EA games you have installed.
+- **Rockstar Games and Battle.net:** Junction only sees the games you have installed, not the ones you own but haven't downloaded.
 - **Your full Steam library, achievements and friends need a free Steam API key** (you make it on Steam's site; Junction shows you how). Without one, you see your installed Steam games and the ones Steam remembers.
 - **Achievements** come from Steam, GOG, Epic, EA and Ubisoft. Battle.net, Rockstar and Xbox achievements aren't shown. EA doesn't share pictures or rarity, so EA achievements show a star, and Ubisoft doesn't share rarity.
 - **Hours per year and per week:** Steam's come from Steam Replay and Steam's logs on your PC. The other launchers only keep a total, so for their games Junction counts the days itself while it's open or in the tray (from version 1.1 on).
@@ -91,6 +92,7 @@ The Epic, EA and Ubisoft sign-ins work the same unofficial way as Playnite and H
 - **Wishlist:** games you star in Junction stay on your PC; they don't go on your Steam wishlist. Your Steam wishlist shows up if it's public. A game leaves the wishlist once it's in your library.
 - **Switching Steam accounts restarts Steam,** which takes about 15 seconds.
 - **Steam's "Who's playing?" screen:** if Steam is set to ask it every time it starts, a game from Junction waits until you pick an account, and Junction tells you which one. To skip it, turn on **Skip Steam's account picker** in Preferences: Junction then switches that question off in Steam, also for when you open Steam yourself.
+- **Moving to a new PC, or just to be safe:** Preferences → App → **Back up and restore** saves your favourites, collections, covers, notes, settings and the play time Junction counted in one file. Restoring it adds play time and notes to what's there, and puts the rest back as it was. API keys and sign-ins aren't in the file, so you enter those again.
 - **Games you add by hand** ask once, in a Windows box, before they first start. That's on purpose.
 - **No emulators, plugins or custom themes.**
 - **Junction is still young.** It has been tested on few PCs so far, so expect the odd bug, and please report it.
@@ -152,9 +154,10 @@ Junction is a [pywebview](https://pywebview.flowrl.com/) window. The whole inter
 | `junction/library.py` | Builds the library: installed and owned games, play time, achievements |
 | `junction/owned_local.py`, `steam_owned.py` | Games you own but haven't installed |
 | `junction/steam_switch.py` | Switches Steam to the account that owns a game |
-| `junction/epic_account.py`, `ea_account.py`, `ubisoft_account.py`, `signins.py` | Optional launcher sign-ins, for play time and achievements |
+| `junction/epic_account.py`, `ea_account.py`, `ubisoft_account.py`, `signins.py` | Optional launcher sign-ins, for play time, achievements and the EA games you own |
 | `junction/live_store.py`, `stores.py` | Store prices, price history, free games and wishlists |
 | `junction/running.py`, `playtime.py` | Which game is running, and play time for games no launcher counts |
+| `junction/backup.py` | Saves and restores a backup of what's yours (never keys or sign-ins) |
 | `junction/pad.py`, `titlebar.py`, `tray.py`, `startup.py`, `updates.py` | Controller input, the window's title bar, the tray icon, starting with Windows, updates |
 | `junction/recap.py`, `shortcuts.py` | The year recap (hours from Steam Replay, Steam's logs and Junction; new games and streaks; what you unlocked; saving its card as a picture); desktop shortcuts and the taskbar's jump list |
 | `web/index.html` | The interface's page, which loads the files below in order |

@@ -178,9 +178,8 @@ $('#win-ctl').addEventListener('click', e => {
 });
 
 (async function start() {
-  if (location.protocol === 'file:') $('#main').innerHTML = `<div class="page boot"><div class="empty-card">
-    <span class="ei">${ICON.download}</span><b>Finding your games</b><p id="scan-progress">Starting…</p>
-    <p>The first scan takes a minute or two; after that Junction opens straight away.</p></div></div>`;
+  // The very first start scans before there's anything to show. Later ones are quicker than this.
+  const scanning = host.inWindow && setTimeout(() => { firstScan = true; scanPage(); }, 900);
   await host.ready();
   await syncSaved();
   host.running().then(m => window.junctionRunning(m)).catch(() => {});
@@ -190,13 +189,18 @@ $('#win-ctl').addEventListener('click', e => {
   try {
     lib = await host.library();
   } catch {
+    clearTimeout(scanning);
+    firstScan = false;
     $('#main').innerHTML = `<div class="page"><p class="empty">Couldn't load your library. Reload the page to try again.</p></div>`;
     return;
   }
+  clearTimeout(scanning);
+  firstScan = false;
   buildTitles();
   stampScan();
   render();
   pollDownloads();
+  setTimeout(backupRestored, 1800);  // after the opening animation
   host.takePlay().then(id => id && window.junctionTrayPlay(id)).catch(() => {});
   // The first time the app opens on a PC with no keys at all, a short welcome sets it up.
   if (host.inApp) host.settings().then(info => {

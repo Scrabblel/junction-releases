@@ -367,3 +367,28 @@ html[data-style="sharp"] .card-info { clip-path: none; }
 .es-move .icon-btn { width: 32px; height: 32px; }
 .es-move .icon-btn svg { rotate: 90deg; width: 16px; height: 16px; }
 .es-move .icon-btn:disabled { opacity: .3; cursor: default; }
+
+/* ---------- Stats: disk space per drive ---------- */
+.drive { display: grid; gap: 10px; }
+.drive + .drive { margin-top: 14px; }
+.drive h3 { margin: 0; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-size: 14.5px; font-weight: 650; color: var(--ink); }
+.drive h3 span { font-size: 13px; font-weight: 500; color: var(--ink-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.drive h3 .low { color: var(--signal); }
+.dv-split { display: flex; gap: 3px; height: 14px; }
+.dv-split i { flex: 0 1 0; min-width: 2px; border-radius: calc(4px * var(--round)); }
+.dv-games { background: var(--signal); }
+.dv-other { background: color-mix(in srgb, var(--ink) 34%, transparent); }
+.dv-free { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.drive .bars { margin: 0 -6px; }
+.drive .note { margin: 0; }
+.dv-row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 4px; align-items: center; }
+.dv-row .icon-btn[data-uninstall] { width: 32px; height: 32px; color: var(--ink-faint); }
+.dv-row .icon-btn[data-uninstall]:not(:hover) { background: none; border-color: transparent; backdrop-filter: none; }
+.dv-row .icon-btn[data-uninstall]:is(:hover, :focus-visible) { color: var(--danger); }
+.dv-row .icon-btn svg { width: 16px; height: 16px; }
+
+/* ---------- backing up and restoring ---------- */
+.dialog.backup { width: min(520px, calc(100vw - 32px)); }
+.dialog.backup .hint { font-size: 14px; line-height: 1.5; color: var(--ink-dim); }
+.dialog.backup .row-btns { flex-wrap: wrap; }
+.setup #setup-backup { justify-self: start; text-decoration: underline; text-underline-offset: 3px; }

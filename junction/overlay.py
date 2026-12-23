@@ -553,9 +553,10 @@ class Overlay:
         if not me:
             return [game_id]
         name, app = normalize(me.get("name") or ""), me.get("steamAppId")
+        # (An EA game has another id when it isn't installed: its alias.)
         same = lambda g: g.get("steamAppId") == app if app and g.get("steamAppId") else (  # noqa: E731
             name and normalize(g.get("name") or "") == name)
-        return [g["id"] for g in games if g["id"] == game_id or same(g)]
+        return [i for g in games if g["id"] == game_id or same(g) for i in (g["id"], *(g.get("alias") or []))]
 
     def save_note(self, game_id, text):
         return save_note(self._copies(game_id), text)

@@ -179,6 +179,8 @@ def scan(settings=None, progress=None):
         for kind in ("cover", "hero", "header"):
             if kind not in images and u.get(kind):
                 images[kind] = u[kind]
+        for kind, address in (g.get("spareArt") or {}).items():
+            images.setdefault(kind, address)
         if g["artAppId"] in logos and u.get("logo"):
             images["logo"] = u["logo"]
         if g.get("localArt"):
@@ -195,7 +197,7 @@ def scan(settings=None, progress=None):
             "installDir": g["installDir"], "launch": g["launch"]["target"],
             "steamAppId": g["artAppId"], "playtimeMinutes": g["playtimeMinutes"],
             "lastPlayed": g["lastPlayed"], "hiddenByDefault": g["hiddenByDefault"],
-            "owners": g["owners"], "art": images, "media": None, "achievements": None,
+            "owners": g["owners"], **({"alias": g["alias"]} if g.get("alias") else {}), "art": images, "media": None, "achievements": None,
             **{k: d.get(k) for k in ("tags", "released", "score", "scoreCount")},
         })
     lib = {"scannedAt": int(time.time()), "launchers": launchers.LAUNCHERS,
