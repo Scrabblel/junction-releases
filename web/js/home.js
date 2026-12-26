@@ -71,10 +71,15 @@ function homeRows() {
   return homeLayout().filter(s => s.on).map(s => all.find(r => r.id === s.id)).map(r => ({ ...r, games: r.games() })).filter(r => r.games.length);
 }
 const rowHtml = (r, i, cls = '') => `
-          <section class="hrow${cls}" style="--i:${i}" aria-label="${esc(r.name)}">
+          <section class="hrow${cls}" style="--i:${i}" data-row="${esc(r.id)}" aria-label="${esc(r.name)}">
             <h2>${esc(r.name)}${r.note ? ` <i>${esc(r.note)}</i>` : ''}</h2>
             <div class="tiles" data-count="${r.games.length}">${r.games.slice(0, ROW_MAX).map(g => tile(g, !i && !cls, r.tile?.(g) || {})).join('')}${r.preset ? seeAll(r.games.length, r.preset) : ''}</div>
           </section>`;
+// How far each of Home's rows was scrolled, so a refresh or Back doesn't put them at their start again.
+const homeStrips = {};
+const homeStripsNow = () => [...document.querySelectorAll('#main :is(.games-home, .bighome) .hrow[data-row] > .tiles')];
+function keepHomeStrips() { for (const el of homeStripsNow()) homeStrips[`${prefs.layout}:${el.parentNode.dataset.row}`] = el.scrollLeft; }
+function putHomeStrips() { for (const el of homeStripsNow()) el.scrollLeft = homeStrips[`${prefs.layout}:${el.parentNode.dataset.row}`] || 0; }
 const chooseHomeBtn = '<button class="pill" data-edit-home>Choose sections</button>';
 // Which sections Home shows; each layout's Home keeps its own.
 function homeSectionsDialog(focusSel) {
@@ -99,9 +104,10 @@ function redrawHome() {
 
 // ---------- Home: the focused game's art behind a few rows ----------
 function renderHome() {
+  keepHomeStrips();
   const rows = homeRows();
   const total = shownTitles().length;
-  const first = (state.focus && findGame(state.focus)) || rows[0]?.games[0] || titles[0];
+  const was = state.focus && findGame(state.focus), first = (was && !isHidden(was) && was) || rows[0]?.games[0] || shownTitles()[0];
   $('#main').innerHTML = `
     <div class="home games-home measuring${state.opened.home ? '' : ' intro'}">
       <div class="backdrop" id="backdrop" aria-hidden="true"><div class="shade"></div></div>
@@ -111,8 +117,8 @@ function renderHome() {
         ${rows.map((r, i) => rowHtml(r, i, i ? ' later' : '')).join('')}
         <section class="hrow later" style="--i:${rows.length}">
           <button class="all-games" data-see="all">
-            <span class="covers">${sorted(titles.filter(g => !isInstalled(g) && g.art && g.art.cover), 'score').slice(0, 6).map(g => `<img src="${esc(g.art.cover)}" alt="" loading="lazy">`).join('')}</span>
-            <span class="txt"><b>Your whole library</b><span>${total} games on ${new Set(titles.flatMap(t => t.copies.map(c => c.launcher))).size} launchers · filters, A–Z and search</span></span>
+            <span class="covers">${sorted(shownTitles().filter(g => !isInstalled(g) && g.art && g.art.cover), 'score').slice(0, 6).map(g => `<img src="${esc(g.art.cover)}" alt="" loading="lazy">`).join('')}</span>
+            <span class="txt"><b>Your whole library</b><span>${total} games on ${new Set(shownTitles().flatMap(t => t.copies.map(c => c.launcher))).size} launchers · filters, A–Z and search</span></span>
             ${ICON.chevron}
           </button>
           <div class="home-foot">${chooseHomeBtn}</div>
@@ -123,6 +129,7 @@ function renderHome() {
   renderDownloads();
   if (first) setFocus(first);
   sizeIntro();
+  putHomeStrips();
 }
 
 // ---------- Home opens on its first row; scrolling down brings in the rest ----------
@@ -297,6 +304,7 @@ function bigGames() {
   return [...played, ...sorted(all.filter(t => !t.lastPlayed && isInstalled(t)), 'name')].slice(0, BIG_MAX);
 }
 function renderBigHome() {
+  keepHomeStrips();
   const games = bigGames(), total = shownTitles().length, rows = homeRows();
   const first = games.find(g => g.id === state.focus) || games[0];
   $('#main').innerHTML = `
@@ -316,6 +324,7 @@ function renderBigHome() {
       </div>
     </div>`;
   renderDownloads();
+  putHomeStrips();
   if (!first) return;
   setFocus(first);
   const rail = $('#big-rail');

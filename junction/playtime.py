@@ -10,8 +10,10 @@ cache doesn't lose them. Each game also keeps its minutes per day ("days"), for 
 started from Junction get their days recorded too ("seen"), without touching their totals, which their launchers keep.
 """
 import ctypes
+import functools
 import json
 import os
+import shutil
 import threading
 import time
 from ctypes import wintypes
@@ -19,6 +21,7 @@ from ctypes import wintypes
 from . import config
 
 FILE = os.path.join(config.SETTINGS_DIR, "playtime.json")
+SPARE = FILE + ".bak"  # a copy from a day ago at most, for when the file itself turns out damaged
 START_WAIT = 4 * 60    # seconds a launcher may take (updates, sign-in) before the game is running
 CHECK_EVERY = 10       # seconds between checks while a game runs
 SAVE_EVERY = 60        # seconds between saves, so a crash loses at most a minute
@@ -49,10 +52,15 @@ def load():
         except OSError:  # held by another program: shows nothing for now, and saving waits (see _save)
             return config.Unread()
         except ValueError:
-            # A damaged file: keep it aside instead of saving over everyone's totals with just one game.
+            # A damaged file: keep it aside instead of saving over everyone's totals with just one game, and go on
+            # with the spare copy (from a day ago at most).
             try:
                 os.replace(FILE, FILE + ".damaged")
-            except OSError:
+                data = config._read_json(SPARE)
+                if isinstance(data, dict):
+                    shutil.copyfile(SPARE, FILE)
+                    return data
+            except (OSError, ValueError):
                 pass
             return {}
 
@@ -60,9 +68,12 @@ def load():
 def _save(data):
     config.refuse_unread(data, "play time")
     os.makedirs(os.path.dirname(FILE), exist_ok=True)
-    with open(FILE + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1)
-    config.replace_file(FILE + ".tmp", FILE)
+    config.save_file(FILE, json.dumps(data, indent=1))
+    try:
+        if data and (not os.path.isfile(SPARE) or time.time() - os.path.getmtime(SPARE) > 86400):
+            shutil.copyfile(FILE, SPARE)
+    except OSError:  # it's only the spare
+        pass
 
 
 def _day(ts=None):
@@ -110,6 +121,8 @@ def add_seen(game_id, start, end):
         while t < end:  # a session past midnight counts on both days
             lt = time.localtime(t)
             midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + 1, 0, 0, 0, 0, 0, -1))
+            if midnight <= t:  # the clock goes forward at midnight there, so 0:00 doesn't exist that day
+                midnight = t + 3600
             part = min(end, midnight) - t
             seen[_day(t)] = round(seen.get(_day(t), 0) + part / 60, 2)
             t += part
@@ -203,6 +216,20 @@ def set_earlier(game_id, minutes):
         _save(data)
 
 
+def _together(entries):
+    """One game's records under more than one id, as one (or None)."""
+    if len(entries) < 2:
+        return entries[0] if entries else None
+    out = dict(entries[0])
+    if any("minutes" in e for e in entries):
+        out["minutes"] = sum(e.get("minutes") or 0 for e in entries)
+    earlier = next((e["earlier"] for e in entries if e.get("earlier")), None)
+    if earlier:
+        out["earlier"] = earlier
+    out["lastPlayed"] = max(e.get("lastPlayed") or 0 for e in entries) or None
+    return out
+
+
 def apply(lib):
     """The library with Junction's own play time added. Returns a new dict; `lib` isn't changed.
     Games you added yourself aren't in the library (the page keeps them), so their times go along as `ownTimes`.
@@ -213,7 +240,8 @@ def apply(lib):
         return lib
     games = []
     for g in lib.get("games") or []:
-        e = data.get(g["id"])
+        # Also what was counted under the id it had when it was (or wasn't) installed: EA's games have two.
+        e = _together([data[i] for i in (g["id"], *(g.get("alias") or ())) if isinstance(data.get(i), dict)])
         if e and ("minutes" in e or "earlier" in e):  # not when Junction only noted the days (a Steam or GOG game)
             mine, theirs, earlier = e.get("minutes", 0), g.get("playtimeMinutes") or 0, e.get("earlier") or 0
             # A launcher's own total (Ubisoft's stats) already holds the time Junction saw, so take the larger.
@@ -265,15 +293,21 @@ def running_programs():
     return [path for _, path in running_processes()]
 
 
+@functools.lru_cache(maxsize=4096)
+def places(path):
+    """A folder or program as Windows may name it for a running one: as it's written, and where a link in it leads
+    (a games folder moved to another drive with a link left behind). Lower case, without a slash at the end."""
+    return tuple({os.path.normcase(p).rstrip("\\") for p in (os.path.abspath(path), os.path.realpath(path))})
+
+
 def _is_running(folder, programs=None, exe=None):
     """Whether a program from this folder runs (or, with `exe`, that exact program)."""
     programs = programs if programs is not None else running_programs()
     if exe:
-        exe = os.path.normcase(os.path.abspath(exe))
-        return any(os.path.normcase(p) == exe for p in programs)
-    folder = os.path.normcase(os.path.abspath(folder)).rstrip("\\") + "\\"
+        return any(os.path.normcase(p) in places(exe) for p in programs)
+    inside = tuple(d + "\\" for d in places(folder))
     for p in programs:
-        if p.startswith(folder) and not any(s in os.path.basename(p) for s in SKIP_EXES):
+        if p.startswith(inside) and not any(s in os.path.basename(p) for s in SKIP_EXES):
             return True
     return False
 
@@ -310,7 +344,7 @@ class Tracker:
         self.on_closed = on_closed
         self.playing = {}  # game id -> start time
         self._watching = {}  # game id -> the folder (or program) it's timed by
-        self._open = {}  # game id -> [time saved up to, time last seen running]
+        self._open = {}  # game id -> [time saved up to, time last seen running, when this stretch of playing began]
         self._lock = threading.Lock()  # one save of a session's time at a time (its own loop, or save_now)
         self._stopping = False
 
@@ -349,6 +383,16 @@ class Tracker:
         """Junction is quitting: save the time of the games being played now, and stop timing."""
         self._stopping = True
         self.save_now()
+        for game_id, o in list(self._open.items()):
+            self._keep_run(game_id, o)
+
+    def _keep_run(self, game_id, o):
+        """The stretch of playing up to when it was last seen, for Stats (when you play, how long)."""
+        try:
+            add_run(game_id, o[2], o[1])
+        except OSError:
+            import traceback
+            traceback.print_exc()
 
     def look_around(self, games):
         """In the background, notice installed games started outside Junction. `games()` gives the library's games."""
@@ -382,7 +426,7 @@ class Tracker:
                     return
                 time.sleep(3)
             self.playing[game_id] = start = checked = time.time()
-            o = self._open[game_id] = [start, start]  # [saved up to, last seen running]
+            o = self._open[game_id] = [start, start, start]
             asleep = 0.0
             _safe_add(game_id, session=True)  # shows up in Continue playing straight away
             self.on_change()
@@ -393,9 +437,10 @@ class Tracker:
                 if now - checked > 3 * CHECK_EVERY:
                     # The PC slept (or hibernated) with the game open: that gap isn't play time.
                     self._save(game_id)
+                    self._keep_run(game_id, o)
                     with self._lock:
                         asleep += now - o[1]
-                        o[0] = o[1] = now
+                        o[0] = o[1] = o[2] = now
                 checked = now
                 missing = 0 if _is_running(folder, exe=exe) else missing + 1
                 if missing == 0:
@@ -405,11 +450,7 @@ class Tracker:
             self._save(game_id)  # (also when quitting: saving twice counts nothing twice)
             if self._stopping:
                 return
-            try:  # the session itself, for Stats (when you play, how long), also when the game wasn't started in Junction
-                add_run(game_id, start, o[1])
-            except OSError:
-                import traceback
-                traceback.print_exc()
+            self._keep_run(game_id, o)  # also when the game wasn't started in Junction
             print(f"Played {game_id} for {round((o[1] - start - asleep) / 60)} min", flush=True)
             self.playing.pop(game_id, None)
             self.on_change()

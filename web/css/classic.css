@@ -11,6 +11,7 @@ html[data-layout="classic"] .app:is([data-view="home"], [data-view="library"], [
 .cl-search svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--ink-faint); pointer-events: none; }
 .cl-search input { width: 100%; box-sizing: border-box; height: 38px; padding: 0 12px 0 36px; border-radius: var(--pill); border: 1px solid var(--rule); background: var(--raised); color: var(--ink); font-size: 14px; }
 .cl-search input::placeholder { color: var(--ink-faint); }
+.cl-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-right: 8px; position: relative; z-index: 2; }
 .cl-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .cl-chips button { padding: 5px 12px; border-radius: var(--pill); border: 1px solid var(--rule); background: none; color: var(--ink-dim); font-size: 13px; font-weight: 600; }
 .cl-chips button:hover { color: var(--ink); border-color: var(--ink-faint); }

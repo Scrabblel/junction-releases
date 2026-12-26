@@ -51,6 +51,8 @@ class _ToLog(io.TextIOBase):
 
 
 def setup():
+    # logging prints its own failures (a full disk) to stderr, which is this log: that would go round and round.
+    logging.raiseExceptions = False
     os.makedirs(LOG_DIR, exist_ok=True)
     handler = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=512 * 1024, backupCount=1, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S"))

@@ -221,7 +221,7 @@ async function countryDialog() {
   $('#country-q').focus();
 }
 // The prices the page has are for another country now: the next look at the Store fetches them again.
-function forgetPrices() { store = null; storePromise = null; liveGames.clear(); state.browse.maxPrice = ''; }
+function forgetPrices() { store = null; storePromise = null; liveGames.clear(); liveFound.clear(); liveFailed = null; dlcLists.clear(); state.browse.maxPrice = ''; }
 // Another country: the Store is fetched again for it, and the page that shows prices shows the wait.
 async function chooseCountry(code) {
   const res = await host.setCountry(code);

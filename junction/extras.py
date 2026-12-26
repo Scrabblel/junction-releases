@@ -15,7 +15,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from . import config
-from .art import ASSET_BASE, UA, get_json, steam_items, steam_paused
+from .art import ASSET_BASE, UA, get_json, steam_blocks, steam_items, steam_paused
 from .config import NET_ERRORS
 
 TRAILER_BASE = "https://video.akamai.steamstatic.com/store_trailers/"
@@ -76,7 +76,7 @@ def achievements(games, keys, known=None, max_age=3 * 86400):
 
 
 def steamgriddb_cover(key, name):
-    """A 600x900 cover for a game by name from SteamGridDB, or None."""
+    """A 600x900 cover for a game by name from SteamGridDB, or None when it has none. Raises when it didn't answer."""
     headers = dict(UA, Authorization=f"Bearer {key}")
 
     def call(path):
@@ -85,14 +85,11 @@ def steamgriddb_cover(key, name):
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.loads(r.read())
 
-    try:
-        found = call("/search/autocomplete/" + urllib.parse.quote(name)).get("data") or []
-        if not found:
-            return None
-        grids = call(f"/grids/game/{found[0]['id']}?dimensions=600x900&types=static").get("data") or []
-        return grids[0]["url"] if grids else None
-    except (*NET_ERRORS, TimeoutError, ValueError, KeyError):
+    found = call("/search/autocomplete/" + urllib.parse.quote(name, safe="")).get("data") or []
+    if not found:
         return None
+    grids = call(f"/grids/game/{found[0]['id']}?dimensions=600x900&types=static").get("data") or []
+    return grids[0]["url"] if grids else None
 
 
 def achievement_list(key, appid, steamids):
@@ -114,13 +111,20 @@ def achievement_list(key, appid, steamids):
         return None
     pcts = call(base + "GetGlobalAchievementPercentagesForApp/v2/?" + urllib.parse.urlencode({"gameid": appid}))
     pct = {a["name"]: float(a.get("percent") or 0) for a in (pcts.get("achievementpercentages") or {}).get("achievements") or []}
-    who = {}
+    who, failure = {}, None
     for sid in steamids:
-        stats = call(base + "GetPlayerAchievements/v1/?" + urllib.parse.urlencode({"key": key, "steamid": sid, "appid": appid}))
+        try:
+            stats = get_json(base + "GetPlayerAchievements/v1/?" + urllib.parse.urlencode({"key": key, "steamid": sid, "appid": appid}), timeout=20)
+        except (*NET_ERRORS, TimeoutError, ValueError) as e:
+            if getattr(e, "code", None) not in (400, 401, 403, 404) or steam_blocks(e):
+                failure = e  # no answer (the others: a private profile, or it doesn't have the game)
+            continue
         got = {a["apiname"]: (a.get("unlocktime") or 1) if a.get("achieved") else 0
                for a in (stats.get("playerstats") or {}).get("achievements") or []}
         if got:
             who[sid] = [got.get(a["name"], 0) for a in items]
+    if failure and not who:  # not "nothing unlocked"
+        raise failure
     return {
         "list": [{"api": a["name"], "name": a.get("displayName") or a["name"], "desc": a.get("description") or "",
                   "hidden": bool(a.get("hidden")), "icon": a.get("icon"), "icongray": a.get("icongray"), "pct": round(pct.get(a["name"], 0), 1)}
@@ -176,6 +180,8 @@ def steam_friends(keys, own_ids, known=None, max_age=86400):
         ids.update(f["steamid"] for f in fl.get("friendslist", {}).get("friends", []))
     if failure and not answered:  # Steam didn't answer for any account: say so, so the old list is kept
         raise failure
+    if failure:  # one of your accounts wasn't answered for: the friends you had stay
+        ids.update(known or {})
     ids -= set(own_ids)
     key = next(iter(keys.values()), "")
     if not ids or not key:

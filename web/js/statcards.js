@@ -219,9 +219,12 @@ function yoyCard(s) {
   const y = new Date().getFullYear(), play = playDays(), sums = year => Array.from({ length: 12 }, (_, i) => monthPlay(year, i, play).minutes);
   if (!playStats?.years) return cardHtml(s, 'This year vs last year', notYet());
   const a = sums(y), b = sums(y - 1), max = Math.max(...a, ...b, 60), upTo = new Date().getMonth();
-  const soFar = arr => arr.slice(0, upTo + 1).reduce((n, v) => n + v, 0), change = soFar(b) >= 60 ? Math.round((soFar(a) - soFar(b)) / soFar(b) * 100) : null;
+  // This month has only just so many days yet: last year's counts for the same part of it. Not in the year's first two weeks.
+  const now = new Date(), part = now.getDate() / new Date(y, upTo + 1, 0).getDate();
+  const sum = arr => arr.slice(0, upTo + 1).reduce((n, v) => n + v, 0), soFar = sum(a), then = sum(b) - b[upTo] * (1 - part);
+  const change = then >= 60 && dayOfYear() > 14 ? Math.round((soFar - then) / then * 100) : null;
   return cardHtml(s, 'This year vs last year', `
-    <p class="st-say"><b>${esc(hours(soFar(a)) || '0 h')}</b> so far in ${y}${change !== null ? `, <em class="${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '+' : ''}${change}%</em> on the same months of ${y - 1} (${esc(hours(soFar(b)))})` : ''}.</p>
+    <p class="st-say"><b>${esc(hours(soFar) || '0 h')}</b> so far in ${y}${change !== null ? `, <em class="${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '+' : ''}${change}%</em> on the same part of ${y - 1} (about ${esc(hours(then))})` : ''}.</p>
     <div class="yoy-cols">${a.map((v, i) => `<span class="${i > upTo ? 'later' : ''}" title="${esc(`${MONTHS[i]}: ${hours(v) || '0 h'} in ${y}, ${hours(b[i]) || '0 h'} in ${y - 1}`)}"><span><i class="ly" style="--h:${(b[i] / max * 100).toFixed(1)}%"></i><i style="--h:${(v / max * 100).toFixed(1)}%"></i></span><small>${MONTHS[i].slice(0, 1)}</small></span>`).join('')}</div>
     <div class="gm-key"><small><i class="yoy-now"></i>${y}</small><small><i class="yoy-last"></i>${y - 1}</small></div>`, '', 'From Steam Replay, Steam’s logs and what Junction timed.');
 }
@@ -235,11 +238,11 @@ function achMonthsCard(s) {
     achSeen[y] = { asked, v: achSeen[y]?.v };
     asked.then(r => {
       if (achSeen[y]?.asked !== asked) return;
-      achSeen[y].v = r || achSeen[y].v || null;
+      achSeen[y].v = (r?.noAnswer ? null : r) || achSeen[y].v || null;
       if (r && state.view.name === 'stats') redrawWhenFree($('#main').scrollTop);  // (not after a failed count: drawing again would ask again)
     });
   }
-  const v = achSeen[y].v;
+  const v = shownReview(achSeen[y].v);
   if (v === undefined) return cardHtml(s, 'Achievements over time', notYet(), String(y));
   if (v === null) return cardHtml(s, 'Achievements over time', '<p class="note">Junction couldn’t count your achievements just now.</p>', String(y));
   if (!v.unlocked) return cardHtml(s, 'Achievements over time', '<p class="note">Nothing unlocked that year.</p>', String(y));

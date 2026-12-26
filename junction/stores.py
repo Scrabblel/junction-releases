@@ -111,13 +111,14 @@ class Itad:
                 with urllib.request.urlopen(req, timeout=30) as r:
                     return json.loads(r.read())
             except urllib.error.HTTPError as e:
-                if e.code == 429 and attempt < 2:  # rate limited: wait as long as ITAD asks
-                    wait = int(e.headers.get("Retry-After") or 5)
+                asked = str(e.headers.get("Retry-After") or "")  # seconds (or a date, which isn't worth reading)
+                wait = int(asked) if asked.isdigit() else 5
+                if e.code == 429 and attempt < 2 and wait <= 60:  # rate limited: wait as long as ITAD asks
                     self.log(f"IsThereAnyDeal asked us to slow down; waiting {wait} s")
                     time.sleep(wait)
                     continue
                 if e.code == 429:
-                    Itad._quiet_until = time.monotonic() + max(self.COOL_DOWN, int(e.headers.get("Retry-After") or 0))
+                    Itad._quiet_until = time.monotonic() + min(max(self.COOL_DOWN, wait), 3600)
                 if e.code in (401, 403):
                     raise ValueError("IsThereAnyDeal turned down the API key. Check it was copied completely.") from None
                 raise

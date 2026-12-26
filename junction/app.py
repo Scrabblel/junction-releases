@@ -28,7 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 import webview
 
 from . import (art, backup, config, ea_account, ending, epic_account, keys, launchers, library, live_store, logs, overlay, pad, playtime,
-               recap, running, shortcuts, signins, startup, steam_switch, titlebar, ubisoft_account, updates, xbox_progress)
+               page, recap, running, shortcuts, signins, startup, steam_switch, titlebar, ubisoft_account, updates, xbox_progress)
 
 log = logging.getLogger("junction")
 
@@ -62,15 +62,18 @@ def _merge_extras(new, old):
     pics = {a["steamId"]: a.get("avatar") for a in old.get("steamAccounts") or []}
     for a in new.get("steamAccounts") or []:
         a.setdefault("avatar", pics.get(a["steamId"]))
-    prev = {g["id"]: g for g in old.get("games") or []}
+    prev = {i: g for g in old.get("games") or [] for i in (*(g.get("alias") or ()), g["id"])}
     signed_in = signins.overview()  # after signing out, that store's numbers go
     for g in new["games"]:
-        p = prev.get(g["id"])
+        # (An EA game has another id once it's installed: each knows the other's as its alias.)
+        p = next((prev[i] for i in (g["id"], *(g.get("alias") or ())) if i in prev), None)
         if not p:
             continue
-        for k in ("achievements", "sizeBytes"):
-            if g.get(k) is None and p.get(k) is not None:
-                g[k] = p[k]
+        if g.get("achievements") is None and p.get("achievements") is not None \
+                and (g["launcher"] not in SIGN_INS or g["launcher"] in signed_in):
+            g["achievements"] = p["achievements"]
+        if g.get("sizeBytes") is None and p.get("sizeBytes") is not None:
+            g["sizeBytes"] = p["sizeBytes"]
         # (Ubisoft's play time is also on this PC, signed in or not.)
         if (p.get("playtimeFrom") or g["launcher"] in ("gog", "battlenet")) and (
                 g["launcher"] not in SIGN_INS or g["launcher"] == "ubisoft" or g["launcher"] in signed_in):
@@ -80,9 +83,10 @@ def _merge_extras(new, old):
             g["lastPlayed"] = g.get("lastPlayed") or p.get("lastPlayed")
 
 
-def _take_enriched(lib, enriched):
+def _take_enriched(lib, enriched, newer=()):
     """Put what a refresh found (friends, news, achievements, sizes, launcher play time) into `lib`, a newer scan
-    that finished while the refresh ran. Unlike _merge_extras, the refresh's values win."""
+    that finished while the refresh ran. Unlike _merge_extras, the refresh's values win, except the hours and
+    achievements of `newer`: games read again after they closed, while the refresh was under way."""
     for k in ENRICHED:
         if k in enriched:
             lib[k] = enriched[k]
@@ -95,16 +99,20 @@ def _take_enriched(lib, enriched):
         e = found.get(g["id"])
         if not e:
             continue
-        if e.get("achievements") is not None:
-            g["achievements"] = e["achievements"]
         if e.get("sizeBytes") is not None and g.get("installed") and g.get("installDir") == e.get("installDir"):
             g["sizeBytes"] = e["sizeBytes"]
+        if g["id"] in newer:
+            continue
+        if e.get("achievements") is not None:
+            g["achievements"] = e["achievements"]
         if e.get("playtimeFrom") == "launcher" and e.get("playtimeMinutes"):
             g["playtimeMinutes"], g["playtimeFrom"] = e["playtimeMinutes"], "launcher"
         g["lastPlayed"] = max(g.get("lastPlayed") or 0, e.get("lastPlayed") or 0) or None
 
 
-BIG_WIDTH = 1280  # Big screen: how many pixels across the page is drawn for, before it's zoomed to the screen
+# Big screen: how many pixels across the page is drawn for, before it's zoomed to the screen, and how many down it needs
+# at least (an ultrawide screen is wide but not high).
+BIG_WIDTH, BIG_HEIGHT = 1280, 680
 
 
 class Api:
@@ -134,7 +142,10 @@ class Api:
         self._backup = None  # the backup picked to restore, once it's been read
         self._window_asked = threading.Event()  # someone asked for the window (see _start_again)
         self._ending = ending.Watch(lambda: self._tracker.save_now(), (ending.SHUTDOWN, ending.TASK_MANAGER))
-        self._retry = None  # the refresh waiting for Steam's block to end
+        self._retry = None  # the refresh waiting for Steam's block to end, or for the internet
+        self._missed = 0    # how many refreshes in a row a launcher or Steam didn't answer
+        self._reread_at = {}  # game id -> when it was last read again after closing
+        self._year_hours = None  # play_stats' months, for an hour
         self._own_frame = False  # True once Junction draws its own title bar
         self._overlay = None  # the overlay over a game (overlay.Overlay)
         self._pending_play = None  # a game to start once the page is up (Junction.exe --play, from a shortcut)
@@ -154,8 +165,7 @@ class Api:
 
     def _js(self, code):
         try:
-            if self._window:
-                self._window.evaluate_js(code)
+            page.run(self._window, code)  # (not evaluate_js: that waits forever for a page that's gone)
         except Exception:  # noqa: BLE001 - the window may be closing
             pass
 
@@ -187,14 +197,16 @@ class Api:
             self._raw = raw
             self._launch = {g["id"]: g["launch"] for g in raw}
             self._lib = lib
+        # What's installed now, so the install watch doesn't rescan (and toast) for what this scan already saw. A
+        # launcher that couldn't be read keeps its games: they're not gone, and not new when it reads again.
+        self._installed_sig = {g["id"] for g in raw if g.get("installed")} | {
+            i for i in self._installed_sig or () if i.split(":", 1)[0] in (lib.get("errors") or {})}
         config.write_cache("launch.json", self._launch)
         config.write_cache("library.json", lib)
-        # What's installed now, so the install watch doesn't rescan (and toast) for what this scan already saw.
-        self._installed_sig = {g["id"] for g in raw if g.get("installed")}
         return lib
 
     def _enrich(self):
-        base = self._lib
+        base, began = self._lib, time.time()
         lib = copy.deepcopy(base)
         library.enrich(lib, store_appids=self._store_appids())
         with self._swap:
@@ -202,7 +214,7 @@ class Api:
                 self._lib = lib
             else:  # a scan (Rescan, a new install) finished meanwhile: keep its games, add what this found
                 merged = copy.deepcopy(self._lib)
-                _take_enriched(merged, lib)
+                _take_enriched(merged, lib, {i for i, at in self._reread_at.items() if at > began})
                 self._lib = merged
             current = self._lib
         config.write_cache("library.json", current)
@@ -234,15 +246,23 @@ class Api:
         self._again_after_pause()
 
     def _again_after_pause(self):
-        """Steam didn't want more questions for a while, so not everything was read: refresh again after the pause."""
-        wait = art.steam_paused()
-        if not wait or self._retry or self._quitting:
+        """Not everything was read: refresh again after the pause Steam asked for, or, when there was no answer at all
+        (the PC started without internet, say) or a launcher's list couldn't be read, after a longer and longer wait."""
+        wait, lib = art.steam_paused(), self._lib or {}
+        missed = any(a.get("noAnswer") for a in lib.get("steamAccounts") or []) \
+            or any(s.get("error") for s in (lib.get("ownedSources") or {}).values())
+        if not missed:
+            self._missed = 0
+        if not (wait or missed) or self._retry or self._quitting:
             return
+        if not wait:
+            wait = min(60 * 2 ** self._missed, 30 * 60)
+            self._missed = min(self._missed + 1, 6)
 
         def again():
             self._retry = None
-            # The scan too, when that's where Steam didn't answer (your games themselves).
-            self._start(rescan=any(a.get("error") for a in (self._lib or {}).get("steamAccounts") or []))
+            # The scan too, when that's where there was no answer (your games themselves).
+            self._start(rescan=missed or any(a.get("error") for a in (self._lib or {}).get("steamAccounts") or []))
         self._retry = threading.Timer(wait + 5, again)
         self._retry.daemon = True
         self._retry.start()
@@ -358,6 +378,7 @@ class Api:
         if not g:
             return None
         fresh = library.reread(g)
+        self._reread_at[game_id] = time.time()
         changed = {k: v for k, v in fresh.items() if g.get(k) != v}
         if changed:
             with self._swap:  # a published library is never changed in place: a new one, sharing the other games
@@ -425,6 +446,7 @@ class Api:
             return self._view()
 
     def rescan(self):
+        ea_account.ask_again()
         self._scan()  # doesn't wait for the slower refresh behind the page; that one keeps this scan's games
         self._start(rescan=False)
         self._update_tray()
@@ -477,10 +499,16 @@ class Api:
                     how = steam_switch.switch_and_open(steam_id, t, skip_picker=skip)
                     return {"ok": True, "switched": how == "switched", "picker": how == "picker"}
                 os.startfile(t)
-            elif launch["type"] == "exe":
-                subprocess.Popen([t], cwd=launch.get("cwd") or os.path.dirname(t))
-            else:  # "cmd": a launcher's own command line
-                subprocess.Popen(t, cwd=launch.get("cwd"))
+            else:  # "exe", or "cmd": a launcher's own command line
+                exe = launch["type"] == "exe"
+                cwd = launch.get("cwd") or (os.path.dirname(t) if exe else None)
+                try:
+                    subprocess.Popen([t] if exe else t, cwd=cwd)
+                except OSError as e:
+                    if e.winerror != 740:  # ERROR_ELEVATION_REQUIRED: only the Windows shell can ask for that
+                        raise
+                    path, args = (t, "") if exe else launchers._split_command(t)
+                    os.startfile(path or t, "open", args, cwd or os.path.dirname(path or t))
         except ValueError as e:
             return {"error": str(e)}
         except OSError as e:
@@ -667,7 +695,8 @@ class Api:
 
     def get_achievements(self, appid=None):
         """Without an id: the empty shell the page starts from. With a Steam app id, or a GOG, Epic, EA or Ubisoft
-        game's own id ("gog:<product id>", "epic:<app name>", "ea:<id>", "ubisoft:<product id>"): its achievements."""
+        game's own id ("gog:<product id>", "epic:<app name>", "ea:<id>", "ubisoft:<product id>"): its achievements, None
+        when it has none, or {"noAnswer": True}."""
         if appid is None:
             return {"icon": 48, "cols": 40, "games": {}, "perGame": True}
         appid = str(appid)
@@ -687,17 +716,17 @@ class Api:
                 elif g["launcher"] == "ubisoft":
                     data = ubisoft_account.achievement_list(appid.split(":", 1)[1], g["name"])
                 else:  # EA knows its games by name here, as for play time
-                    data = ea_account.achievement_list(art.normalize(g["name"]))
+                    data = ea_account.achievement_list(art.title_key(g["name"]))
             else:
                 owners = sorted({s for g in (self._lib or {}).get("games", []) if str(g.get("steamAppId")) == appid
                                  for s in g.get("owners") or []})
                 data = library.achievements_for(appid, owners)
         except config.NET_ERRORS as e:  # no answer: ask again next time instead of keeping "none"
             log.warning("Achievements of %s: %s: %s", appid, type(e).__name__, e)
-            return None
+            return {"noAnswer": True}
         except Exception:  # noqa: BLE001
             traceback.print_exc()
-            return None
+            return {"noAnswer": True}
         self._ach[appid] = (time.time(), data)
         return data
 
@@ -709,7 +738,7 @@ class Api:
         try:
             games = (self._view() or {}).get("games") or []
             year = time.localtime().tm_year
-            kept = getattr(self, "_year_hours", None)
+            kept = self._year_hours
             if not kept or kept[0] != year or time.time() - kept[1] > 3600:
                 with ThreadPoolExecutor(2) as pool:
                     got = dict(zip((year, year - 1), pool.map(lambda y: recap.hours(games, y), (year, year - 1))))
@@ -810,15 +839,16 @@ class Api:
         with self._store_lock:
             if self._store is None:
                 self._store = config.read_cache("store.json")
-            if self._store is not None and self._store.get("country", "NL") != config.country():
-                self._store = None  # fetched for another country: those prices are in the wrong currency
-            if self._store is None:
+            store = self._store  # (a change of country empties it, also while this waits for its turn)
+            if store is not None and store.get("country", "NL") != config.country():
+                store = self._store = None  # fetched for another country: those prices are in the wrong currency
+            if store is None:
                 return self._build_store()
             age = config.cache_age("store.json")
             if age is not None and age > live_store.stale() and not self._store_refreshing:
                 self._store_refreshing = True
                 threading.Thread(target=self._refresh_store, daemon=True).start()
-            return self._store
+            return store
 
     def _keep_prices_fresh(self):
         """Junction left in the tray still checks prices now and then, so it can tell about wishlist deals."""
@@ -897,8 +927,7 @@ class Api:
             except OSError as e:
                 return {"error": f"Junction couldn't save that ({e.strerror or e}). Try again."}
         if code != before:
-            with self._store_lock:
-                self._store = None
+            self._store = None  # not under its lock: a Store being built holds that for a minute, and the setup waits
             self._start(False)  # the sales on DLC, in that country's prices
         return {"ok": True, "changed": code != before}
 
@@ -1010,8 +1039,7 @@ class Api:
         log.info("Restored a backup from %s", time.strftime("%Y-%m-%d", time.localtime(b["made"])))
         if self._overlay:
             self._overlay._set_enabled(config.load_settings().get("overlay", True))
-        with self._store_lock:
-            self._store = None  # it may be for another country now
+        self._store = None  # it may be for another country now
         threading.Thread(target=self._rescan_all, daemon=True).start()
         return {"ok": True}
 
@@ -1027,7 +1055,8 @@ class Api:
                 "steamAsksWho": steam_switch.picker_always_shown(),  # Steam shows "Who's playing?" every time it starts
                 "startWithWindows": startup.enabled(), "startInTray": s.get("startInTray", False),
                 "guideButton": s.get("guideButton", True), "overlay": s.get("overlay", True),
-                "overlayKey": overlay.HOTKEY_NAME, "lastBackup": s.get("lastBackup"),
+                "overlayKey": overlay.HOTKEY_NAME, "overlayKeyTaken": bool(self._overlay and self._overlay._key_taken),
+                "lastBackup": s.get("lastBackup"),
                 "tray": self._tray is not None, "signins": signins.overview()}
 
     def set_option(self, name, value):
@@ -1108,7 +1137,7 @@ class Api:
             w.show()
             hwnd = int(str(w.native.Handle.ToInt64()))
             if ctypes.windll.user32.IsIconic(hwnd):
-                w.restore()
+                ctypes.windll.user32.ShowWindow(hwnd, 9)  # SW_RESTORE: maximized again if it was (pywebview's restore isn't)
             _to_front(hwnd)
             if self._full_later is not None:
                 self.big_screen(self._big, self._full_later)
@@ -1171,8 +1200,8 @@ class Api:
             zoom = 1.0
             if big:
                 dpi = ctypes.windll.user32.GetDpiForWindow(int(str(form.Handle.ToInt64()))) or 96
-                across = form.ClientSize.Width / (dpi / 96)
-                zoom = max(1.0, min(2.5, round(across / BIG_WIDTH * 20) / 20))
+                across, down = form.ClientSize.Width / (dpi / 96), form.ClientSize.Height / (dpi / 96)
+                zoom = max(1.0, min(2.5, round(min(across / BIG_WIDTH, down / BIG_HEIGHT) * 20) / 20))
             if abs(form.webview.ZoomFactor - zoom) > 0.01:
                 form.webview.ZoomFactor = zoom
 
@@ -1224,6 +1253,7 @@ class Api:
         if self._quitting:
             return
         self._quitting = True
+        self._running.flush()
         self._tracker.flush()
         xbox_progress.stop()
         if self._tray:
@@ -1282,6 +1312,7 @@ class Api:
     def _rescan_all(self):
         """An account or key changed: every launcher read again (games, play time, achievements)."""
         self._ach.clear()
+        self._year_hours = None
         self._background(rescan=True)
 
     def set_steam_key(self, steam_id, key):
@@ -1368,6 +1399,8 @@ class Api:
             return {"error": f"Junction couldn't reach {label}. Check your internet connection and try again."}
         finally:
             self._sign_in_lock.release()
+        self._ach.clear()
+        self._year_hours = None
         # Fetch the play time now; EA also tells which games you own.
         threading.Thread(target=self._background, args=(store == "ea",), daemon=True).start()
         return {"ok": True, "name": name}
@@ -1376,6 +1409,8 @@ class Api:
         module, _ = SIGN_INS.get(store, (None, None))
         if module:
             module.sign_out()
+            self._ach.clear()
+            self._year_hours = None
             if store == "epic":
                 self._epic_latest = {}  # its updates can't be known any more
             self._forget_web_sign_ins()
@@ -1482,12 +1517,12 @@ def _recover_page(window, api):
         task, here = on_ui(lambda: (core.Environment.GetProcessExtendedInfosAsync(), str(core.Source)))
         if not task.Wait(5000):
             return False
-        origin = "{0.scheme}://{0.netloc}/".format(urllib.parse.urlparse(here))
+        mine = re.split(r"[?#]", here)[0]  # the page itself: the overlay's page has a process of its own, on the same address
 
         def page_process():  # WebView2's answers can only be read on the window's own thread
             for info in task.Result:
                 if str(info.ProcessInfo.Kind) == "Renderer" and any(
-                        str(f.FrameKind) == "MainFrame" and str(f.Source).startswith(origin) for f in info.AssociatedFrameInfos):
+                        str(f.FrameKind) == "MainFrame" and re.split(r"[?#]", str(f.Source))[0] == mine for f in info.AssociatedFrameInfos):
                     return info.ProcessInfo.ProcessId
         pid = on_ui(page_process)
         if pid:
@@ -1801,6 +1836,8 @@ def _pad_sender(api):
         while True:
             k = presses.get()
             # While the overlay is open over a game, the presses are for it.
+            if api._overlay and api._overlay._just_closed():
+                continue
             to = api._overlay if api._overlay and api._overlay._is_open() else api
             to._js(f"window.junctionPad && junctionPad({json.dumps(k)})")
 
@@ -1812,6 +1849,13 @@ def _pad_sender(api):
         except queue.Full:
             pass
     return press
+
+
+def _own_dlls_only():
+    """The installed app looks for DLLs in its own folder first, and every program it starts would do the same: a game
+    could then load Junction's copy of one instead of Windows'. Junction's own are found without that by now."""
+    if getattr(sys, "frozen", False):
+        _kernel.SetDllDirectoryW(None)
 
 
 def main():
@@ -1827,6 +1871,7 @@ def main():
     if not _first_instance(quiet=with_windows or bool(play or again)):
         return
     logs.setup()
+    _own_dlls_only()
     try:
         config.protect_saved_keys()
     except Exception:  # noqa: BLE001 - the keys still work as they are
@@ -1882,6 +1927,7 @@ def main():
     storage = os.path.join(os.path.dirname(config.CACHE_DIR), "webview")
     webview.start(private_mode=False, storage_path=storage, icon=icon, http_port=http_port())
     api._quitting = True
+    api._running.flush()
     api._tracker.flush()
     logging.getLogger("junction").info("Junction closed")
     # Don't wait for background lookups that are still queued (friends, achievements, DLC sales): they'd keep the

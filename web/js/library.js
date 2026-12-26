@@ -21,6 +21,7 @@ function pickOption(id, v) {
   else if (id === 'genre') state.genre = v;
   else if (id === 'collection') state.collection = v;
   else if (id === 'account') state.accounts = new Set(v ? [v] : []);
+  else if (id === 'clcol') { state.collection = v; redraw = redrawHoldingPlace; }
   else if (id === 'price') { b.maxPrice = v; b.limit = 60; redraw = renderBrowse; }
   else if (id === 'bsort') { b.sort = v; redraw = renderBrowse; }
   else if (id === 'wsort') { prefs.wishSort = v; savePrefs(); redraw = renderWishlist; }
@@ -135,6 +136,7 @@ function renderLibrary() {
   paintSaleBadges();
   paintUpdates();
   if (!store) loadStoreQuiet().then(paintSaleBadges);
+  markPicked();
 }
 function jumpTo(letter) {
   const el = document.getElementById(`letter-${letter}`);

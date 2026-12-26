@@ -11,7 +11,10 @@ function watchSessions() {
   for (const [id, r] of Object.entries(state.running)) {
     if (r?.state !== 'playing') continue;
     const t = titleOf.get(id) || findGame(id);
-    if (t && !sessions.has(t.id)) sessions.set(t.id, { minutes: t.playtimeMinutes || 0, unlocked: unlockedOf(t), since: r.since || now });
+    // Back in it before the card came: one session, and one card when it's over.
+    const was = t && sessions.get(t.id);
+    if (was?.stopped) { clearTimeout(was.timer); was.stopped = was.timer = null; was.since ||= r.since || now; }
+    if (t && !was) sessions.set(t.id, { minutes: t.playtimeMinutes || 0, unlocked: unlockedOf(t), since: r.since || now });
   }
   for (const [id, s] of sessions) {
     const t = findGame(id);
@@ -81,6 +84,9 @@ function showSessionCard(t, minutes, unlocked) {
   const close = () => { clearTimeout(timer); el.classList.add('out'); setTimeout(() => el.remove(), 350); };
   el.addEventListener('pointerenter', () => clearTimeout(timer));
   el.addEventListener('pointerleave', () => { timer = setTimeout(() => close(), 6000); });
+  // (the same with the controller or Tab in it)
+  el.addEventListener('focusin', () => clearTimeout(timer));
+  el.addEventListener('focusout', () => { clearTimeout(timer); timer = setTimeout(() => close(), 6000); });
   el.querySelector('.s-close').onclick = close;
   el.querySelector('[data-s-open]')?.addEventListener('click', () => { close(); open(t.id, undefined, 'ach'); });
 }

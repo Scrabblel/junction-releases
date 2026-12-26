@@ -119,8 +119,8 @@ async function profileMenu(page = 'main') {
           + 'Windows’ own Game Bar opens on that button too: to stop that, turn off “Open Game Bar using this button on a controller” '
           + 'in Windows Settings › Gaming › Game Bar.' },
       { ...toggle('overlay', 'Overlay over games', info.overlay,
-        ['The overlay is off now.', `The overlay is on: press the Xbox button or ${info.overlayKey} while you play.`]),
-        info: `While you play a game from your library, the Xbox button or ${info.overlayKey} opens a panel over it: your play time, `
+        ['The overlay is off now.', `The overlay is on: press the Xbox button${info.overlayKeyTaken ? '' : ` or ${info.overlayKey}`} while you play.`]),
+        info: `While you play a game from your library, the Xbox button${info.overlayKeyTaken ? ` (another program already uses ${info.overlayKey})` : ` or ${info.overlayKey}`} opens a panel over it: your play time, `
           + 'the game’s achievements, Steam friends who are online, a note for the game, a reminder to stop, and buttons to close '
           + 'the game or open Junction. It works over games in a window or in borderless full screen.' },
       toggle('startWithWindows', 'Start with Windows', info.startWithWindows,
@@ -461,7 +461,7 @@ async function forgetAccount(btn) {
   btn.disabled = true;
   const res = await host.forgetAccount(row.dataset.sid).catch(() => null);
   if (!res?.ok) { btn.disabled = false; return toast(res?.error || 'Junction couldn’t remove the account. Try again.'); }
-  const next = row.nextElementSibling || row.previousElementSibling?.matches('.key-removed-row') && row.previousElementSibling;
+  const next = [row.nextElementSibling, row.previousElementSibling].find(el => el?.matches('.key-removed-row'));
   row.remove();
   if (!box.querySelector('.key-removed-row')) box.hidden = true;
   (next?.querySelector('[data-acct-forget]') || box.closest('.dialog').querySelector('.key-row input, #keys-done, .btn.primary'))?.focus();

@@ -70,6 +70,13 @@ html[data-style="sharp"] :is(.tile .art, .pill, .btn, .play, .seg, .has-ind > .i
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
 }
 html[data-style="sharp"] .tile .art { --cut: 14px; }
+/* The cut corners would also cut off a line around the button: here what's selected has its line inside. */
+html[data-style="sharp"] :is(.pill, .btn, .play, .back, .strip-arrow, .gp-tabs button, .cl-chips button, .cl-search input):focus-visible { outline: 3px solid var(--ink); outline-offset: -5px; }
+html[data-style="sharp"] :is(.pill.primary, .btn.primary, .play, .cl-chips button[aria-pressed="true"]):focus-visible { outline-color: var(--on-go); }
+html[data-style="sharp"] .pill.install:focus-visible { outline-color: var(--on-install); }
+html[data-style="sharp"] .seg button:focus-visible { outline-offset: -3px; }
+html[data-style="sharp"] :is(.cl-cap, .cl-deal) .img::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--signal); opacity: 0; pointer-events: none; }
+html[data-style="sharp"] :is(.cl-cap, .cl-deal):is(:hover, :focus-visible) .img::after { opacity: 1; }
 html[data-style="sharp"] :is(.icon-btn, .avatar, button.avatar) { border-radius: 0; }
 html[data-style="sharp"] .tile .art::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--signal); opacity: 0; transition: opacity .12s; pointer-events: none; }
 html[data-style="sharp"] :is(.tile:hover, .tile:focus-visible) .art { box-shadow: none; }
@@ -95,6 +102,8 @@ html .run-group:has(.stop-x:hover) > .pill, html .run-group:has(.stop-x:focus-vi
 .pill.running .lbl-stop, .run-group:has(.stop-x:hover) .pill.running .lbl, .run-group:has(.stop-x:focus-visible) .pill.running .lbl { display: none; }
 .run-group:has(.stop-x:hover) .pill.running .lbl-stop, .run-group:has(.stop-x:focus-visible) .pill.running .lbl-stop { display: inline; }
 .pill.running .run-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
+/* Behind the game it's for: no moving dot, which would keep the page drawing the whole session. */
+html.away .run-dot { animation: none; }
 .run-group:has(.stop-x:hover) .run-dot, .run-group:has(.stop-x:focus-visible) .run-dot { animation: none; }
 .run-group.stopping { opacity: .7; pointer-events: none; }
 html[data-style="sharp"] .run-group > .pill { clip-path: none; }

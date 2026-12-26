@@ -224,7 +224,7 @@ def _owned_spaces(headers):
     """[(name, space id, on PC)] for the games on the Ubisoft account."""
     data = _request("POST", GRAPHQL_URL, headers, {"operationName": "AllGames", "variables": {"owned": True},
                                                    "query": OWNED_QUERY})
-    if isinstance(data, dict) and data.get("errors") and not data.get("data"):
+    if isinstance(data, dict) and data.get("errors") and not (data.get("data") or {}).get("viewer"):
         raise ValueError(f"Ubisoft answered: {_said(data) or 'an error'}")  # GraphQL errors come with HTTP 200
     nodes =((((data or {}).get("data") or {}).get("viewer") or {}).get("ownedGames") or {}).get("nodes") or []
     out = []
@@ -253,7 +253,7 @@ def _list_times(headers, spaces):
     for i in range(0, len(spaces), 50):
         data = _request("POST", GRAPHQL_URL, headers, {"operationName": "GetOwnedGames",
                                                        "variables": {"spaceIds": spaces[i:i + 50]}, "query": TIMES_QUERY})
-        if isinstance(data, dict) and data.get("errors") and not data.get("data"):
+        if isinstance(data, dict) and data.get("errors") and not (data.get("data") or {}).get("games"):
             raise ValueError(f"Ubisoft answered: {_said(data) or 'an error'}")
         for g in ((data or {}).get("data") or {}).get("games") or []:
             meta = ((g or {}).get("viewer") or {}).get("meta") or {}
@@ -393,7 +393,7 @@ def _achievements(games):
         try:
             data = _request("POST", GRAPHQL_URL, headers, {"operationName": "GetAchievements",
                                                            "variables": {"spaceIds": part}, "query": ACHIEVEMENTS_QUERY})
-            if isinstance(data, dict) and data.get("errors") and not data.get("data"):
+            if isinstance(data, dict) and data.get("errors") and not (data.get("data") or {}).get("games"):
                 raise ValueError(f"Ubisoft answered: {_said(data) or 'an error'}")
         except (OSError, ValueError, AttributeError) as e:
             log.warning("Ubisoft achievements: %d games couldn't be read (%s)", len(part), _why(e))

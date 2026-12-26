@@ -17,6 +17,7 @@ from . import playtime
 START_WAIT = playtime.START_WAIT  # a launcher may update or sign in first
 CHECK_EVERY = 3                   # seconds between checks while a game runs
 GONE_AFTER = 2                    # checks in a row without the game before it counts as closed
+SLEPT = 30                        # seconds between two checks that mean the PC was asleep
 CLOSE_WAIT = 8                    # seconds a game gets to close itself before Junction ends it
 
 _user = ctypes.WinDLL("user32", use_last_error=True)
@@ -64,9 +65,8 @@ def watchable(folder, exe=None):
 def processes(folder, exe=None):
     """The ids of the game's programs running now: any from its folder, or with `exe`, that program."""
     if exe:
-        exe = _norm(exe)
-        return [pid for pid, p in playtime.running_processes() if os.path.normcase(p) == exe]
-    d = _norm(folder) + "\\"
+        return [pid for pid, p in playtime.running_processes() if os.path.normcase(p) in playtime.places(exe)]
+    d = tuple(place + "\\" for place in playtime.places(folder))
     return [pid for pid, p in playtime.running_processes()
             if os.path.normcase(p).startswith(d) and not any(s in os.path.basename(p) for s in playtime.SKIP_EXES)]
 
@@ -96,7 +96,7 @@ class Games:
     def __init__(self, on_change=lambda: None, on_closed=lambda game_id: None, on_session=lambda game_id, start, end: None):
         self.on_change = on_change
         self.on_closed = on_closed
-        self.on_session = on_session  # (game id, start, end) once a game that ran has closed
+        self.on_session = on_session  # (game id, start, end) once a game that ran has closed, or the PC went to sleep
         self._lock = threading.Lock()
         self._games = {}  # game id -> {"state", "since", "folder", "exe"}
 
@@ -138,24 +138,47 @@ class Games:
             with self._lock:
                 if self._games.get(game_id) is not entry:
                     return
-                entry.update(state="playing", since=time.time())
+                now = time.time()
+                entry.update({"state": "playing", "since": now, "from": now, "seen": now})
             played = True
             self.on_change()
-            missing = 0
+            missing, looked = 0, time.time()
             while missing < GONE_AFTER and self._current(game_id, entry):
                 time.sleep(CHECK_EVERY)
-                missing = 0 if processes(folder, exe) else missing + 1
+                now = time.time()
+                if now - looked > SLEPT:  # the PC slept with the game open: that isn't playing
+                    self._tell(game_id, entry)
+                    entry["from"] = entry["seen"] = now
+                if processes(folder, exe):
+                    missing, entry["seen"] = 0, now
+                else:
+                    missing += 1
+                looked = time.time()
         except Exception:  # noqa: BLE001 - never take the app down over this
             traceback.print_exc()
         finally:
             self._end(game_id, entry)
             if played:
-                try:
-                    # It's seen gone after GONE_AFTER checks: it ended about that long ago.
-                    self.on_session(game_id, entry["since"], time.time() - CHECK_EVERY * (GONE_AFTER - 1))
-                except Exception:  # noqa: BLE001
-                    traceback.print_exc()
+                self._tell(game_id, entry)
                 self.on_closed(game_id)
+
+    def _tell(self, game_id, entry):
+        """Pass on the time this game has run since the last time this was called (or since it started), once."""
+        with self._lock:
+            start, entry["from"] = entry.get("from"), None
+        if start is None:
+            return
+        try:
+            self.on_session(game_id, start, entry["seen"])
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+
+    def flush(self):
+        """Junction is quitting: the games running now have run until now."""
+        with self._lock:
+            running = [(gid, g) for gid, g in self._games.items() if g["state"] == "playing"]
+        for gid, entry in running:
+            self._tell(gid, entry)
 
     def _end(self, game_id, entry):
         """This watch is over: the game goes back to Play (unless a newer watch took its place)."""

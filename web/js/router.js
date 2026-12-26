@@ -165,6 +165,14 @@ function leavePrice() {
       if (el?.offsetParent) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     });
   }
+  if (state.view.over) {  // opened over a page (its menu, a game in Classic's list): back to that page, as it was
+    const to = state.view.over;
+    state.view = { ...to };
+    return render().then(() => {
+      scroller(to.name).scrollTop = state.scroll[to.name] || 0;
+      findByKey(state.backFocus[to.name])?.focus({ preventScroll: true });
+    });
+  }
   if (state.view.from === 'library') return state.view.back ? open(state.view.back, state.view.gameFrom, undefined, state.view.gameBack) : go({ name: 'library' });
   if (state.view.from === 'home') return backHome(`[data-price="${CSS.escape(state.view.id)}"]`);  // a suggestion on Classic's Home
   const to = ['wishlist', 'browse'].includes(state.view.from) ? state.view.from : 'store';
@@ -204,7 +212,18 @@ function closePops() {
   document.querySelectorAll('.pop.open').forEach(p => { p.classList.remove('open'); p.querySelector('[data-pop]')?.setAttribute('aria-expanded', 'false'); });
 }
 function resetLibraryFilters() {
+  state.clQuery = ''; state.clFilter = 'all';  // Classic's own
   state.query = ''; state.lines.clear(); state.accounts.clear(); state.genre = ''; state.collection = ''; state.showAll = false; state.special = '';
+}
+// A store page opened for a game in your library. From its own page, Back returns to the game; from anywhere else, to
+// the page you were on.
+function openPriceOf(id, from) {
+  const v = state.view;
+  if (v.name === 'game') return go({ name: 'price', id, from: 'library', back: v.id, gameFrom: v.from, gameBack: v.back });
+  const a = document.activeElement;
+  state.scroll[v.name] = scroller(v.name).scrollTop;
+  state.backFocus[v.name] = focusKey($('#main').contains(a) ? a : pageFocus?.isConnected ? pageFocus : null);
+  return go({ name: 'price', id, from: from || sectionOf(v), over: { ...v } });
 }
 // From a library game to its prices in the Store.
 async function comparePrices(t) {
@@ -218,7 +237,7 @@ async function comparePrices(t) {
   const n = normTitle(t.name);
   const sg = Object.values(store.games).find(x => t.steamAppId && x.steamAppId === t.steamAppId)
     || Object.values(store.games).find(x => normTitle(x.title) === n);
-  if (sg) return go({ name: 'price', id: sg.id, from: 'library', back: t.id, gameFrom: state.view.from, gameBack: state.view.back });
+  if (sg) return openPriceOf(sg.id);
   open(t.id);
   toast(host.inApp ? `No store sells ${t.name} right now.` : `${t.name} isn't in this preview's price snapshot.`);
 }

@@ -4,8 +4,8 @@ In it: favourites, collections and the look (preferences), covers you picked, no
 the settings. Not in it: API keys and launcher sign-ins, which Windows keeps readable on this PC only, and the programs
 you allowed to start: a backup is a file like any other, so it never gives a program permission to run.
 
-The file is a zip with those as JSON files. Restoring first saves how things are now (before-restore.zip, next to the
-settings). Preferences, covers and settings then become the backup's; notes and play time are put together, so nothing
+The file is a zip with those as JSON files. Restoring first saves how things are now (before-restore-<when>.zip, next to
+the settings; the last five are kept). Preferences, covers and settings then become the backup's; notes and play time are put together, so nothing
 counted since the backup is lost.
 """
 import json
@@ -19,7 +19,7 @@ from . import config, overlay, playtime
 
 FORMAT = 1
 MAIN = "backup.json"           # says it's a Junction backup, from when and from which version
-BEFORE = os.path.join(config.SETTINGS_DIR, "before-restore.zip")
+BEFORE, KEEP_BEFORE = "before-restore", 5  # what the copy made before a restore starts with, and how many stay
 # The settings a backup holds, besides the Steam accounts (without their keys).
 SETTINGS = {"country": str, "closeToTray": bool, "trayNotice": bool, "dealAlerts": bool, "skipSteamPicker": bool,
             "startInTray": bool, "guideButton": bool, "overlay": bool}
@@ -46,11 +46,12 @@ def _accounts(rows):
 
 
 def _collect():
-    parts = {name: _again(lambda n=name: config.read_page_file(n)) or {} for name in config.PAGE_FILES}
+    parts = {name: _again(lambda n=name: config.read_page_file(n)) for name in config.PAGE_FILES}
     parts["playtime"] = _again(playtime.load)
     s = _again(config.load_settings)
     for data in (*parts.values(), s):
-        config.refuse_unread(data, "own files")
+        config.refuse_unread(data, "own files")  # (before the "or {}" below, which would make it plain "nothing")
+    parts = {name: data or {} for name, data in parts.items()}
     parts["settings"] = {**{k: s[k] for k, kind in SETTINGS.items() if isinstance(s.get(k), kind)},
                          **{k: _accounts(s.get(k)) for k in ACCOUNTS}}
     return parts
@@ -191,16 +192,28 @@ def _restore_settings(new):
         config.save_settings(s)
 
 
+def _drop_old_copies():
+    """Only the last few copies made before a restore stay (their names sort by date)."""
+    try:
+        mine = sorted(n for n in os.listdir(config.SETTINGS_DIR) if re.fullmatch(BEFORE + r"-[\d-]+\.zip", n))
+        for n in mine[:-KEEP_BEFORE]:
+            os.remove(os.path.join(config.SETTINGS_DIR, n))
+    except OSError:
+        pass
+
+
 def restore(b):
     """Put a backup (from read()) back. Raises OSError when a file can't be read or saved just now."""
-    save(BEFORE)
+    save(os.path.join(config.SETTINGS_DIR, f"{BEFORE}-{time.strftime('%Y-%m-%d-%H%M%S')}.zip"))
+    _drop_old_copies()
     with playtime._lock:  # a game may be running, and its time is saved every minute
         now = playtime.load()
         config.refuse_unread(now, "play time")
         playtime._save({**now, **{g: merge_play(now.get(g) or {}, e) for g, e in b["playtime"].items()}})
     with overlay._note_lock:
-        notes = config.read_page_file("notes") or {}
+        notes = _again(lambda: config.read_page_file("notes"))
         config.refuse_unread(notes, "notes")
+        notes = notes or {}
         for k, n in b["notes"].items():
             if (notes.get(k) or {}).get("at", 0) <= n["at"]:
                 notes[k] = n

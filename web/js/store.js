@@ -334,6 +334,7 @@ function renderBrowse() {
   const b = state.browse;
   const results = browseResults();
   const prices = [['', 'Any price'], ['0', 'Free'], ...priceSteps().map(v => [String(v), `Under ${money(v, store.currency, true)}`])];
+  if (!prices.some(p => p[0] === b.maxPrice)) b.maxPrice = '';  // the steps moved with new prices
   const shopCounts = {};
   for (const sg of catalogGames()) for (const d of sg.deals) shopCounts[d.shop] = (shopCounts[d.shop] || 0) + 1;
   const topShops = Object.keys(shopCounts).sort((x, y) => shopCounts[y] - shopCounts[x]).slice(0, 10);

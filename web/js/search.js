@@ -2,16 +2,17 @@
 let storePromise = null;
 function loadStoreQuiet() {
   if (store) return Promise.resolve(store);
-  storePromise ||= host.store().then(s => { store = withWishStubs(s); pricesForGone(); checkDeals(); return store; })
+  storePromise ||= host.store().then(s => { store = withWishStubs(s); pricesForGone().then(checkDeals); return store; })
     .catch(() => { storePromise = null; return null; });
   return storePromise;
 }
 // Games a search found outside the Store's list, kept when the Store refreshes (a price page may show one).
 const liveGames = new Map();
-// Wishlist games that have left the Store's list: ask for today's prices, so they still show what they cost.
+// Wishlist games that aren't in the Store's list (they left it, or a search found them): ask for today's prices, so
+// they still show what they cost, and a sale on them gets its notice too.
 async function pricesForGone() {
   if (!host.inApp || !store) return;
-  const gone = Object.values(store.games).filter(sg => sg.gone && !sg.priced);
+  const gone = Object.values(store.games).filter(sg => (sg.gone || (liveGames.has(sg.id) && prefs.wishlist.includes(sg.id))) && !sg.priced);
   if (!gone.length) return;
   gone.forEach(sg => { sg.priced = true; });
   const got = await host.prices(gone.map(sg => sg.id)).catch(() => null);
@@ -30,7 +31,7 @@ const wishInfoOf = sg => ({ title: sg.title, image: sg.image || null, steamAppId
                             ...(sg.dlc ? { dlc: true } : {}) });
 function withWishStubs(s) {
   if (!s || !s.games) return s;
-  for (const [id, sg] of liveGames) if (!s.games[id]) s.games[id] = sg;
+  for (const [id, sg] of liveGames) if (!s.games[id]) { s.games[id] = sg; sg.priced = false; }  // its price is from before
   let saved = false;
   for (const id of prefs.wishlist) {
     const sg = s.games[id];
@@ -59,7 +60,7 @@ const ACTIONS = [
   ['Go to Wishlist', () => go({ name: 'wishlist' })],
   ['Go to Stats', () => go({ name: 'stats' })],
   [`Your ${recapYear()} in games`, () => yearRecap()],
-  ['Show all games', () => { resetLibraryFilters(); go({ name: 'library' }); }],
+  ['Show all games', () => { resetLibraryFilters(); prefs.scope = 'all'; go({ name: 'library' }); }],
   ['Rescan launchers', () => rescan()],
   ['Steam API keys', () => keysDialog('steam')],
   ['Prices key (IsThereAnyDeal)', () => keysDialog('prices')],
@@ -97,7 +98,7 @@ function paletteResults() {
   const q = $('#pal-q').value.trim().toLowerCase();
   const items = [];
   const games = q ? sorted(titles.filter(t => !isHidden(t) && t.name.toLowerCase().includes(q)), 'recent').slice(0, 6)
-                  : sorted(titles.filter(t => t.lastPlayed && isInstalled(t)), 'recent').slice(0, 5);
+                  : sorted(shownTitles().filter(t => t.lastPlayed && isInstalled(t)), 'recent').slice(0, 5);
   for (const t of games) items.push({ group: q ? 'Your games' : 'Recently played', t, label: t.name,
     sub: `${launcherNames(t)}${isInstalled(t) ? '' : ' · not installed'}`, run: () => open(t.id), play: () => startGame(t) });
   if (q) {

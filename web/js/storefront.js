@@ -43,7 +43,7 @@ function alike(a, b) {
 }
 const turnedDown = () => new Set((prefs.notInterested || []).map(x => x.id));
 const isSoon = sg => !!(sg.soon && sg.released && new Date(sg.released) > Date.now());
-const releasedText = sg => (sg.released ? `${isSoon(sg) ? 'Comes out ' : ''}${releasedLabel(sg.released)}` : null);
+const releasedText = sg => { const day = releasedLabel(sg.released); return day && `${isSoon(sg) ? 'Comes out ' : ''}${day}`; };
 // Good reviews count, and so does (a little) how many people play it. Few reviews: unknown, so in the middle.
 const quality = sg => {
   const n = sg.scoreCount || 0, liked = sg.score != null && n > 300 ? sg.score / 100 : .6;
@@ -316,6 +316,7 @@ setInterval(() => {
 // Drawn again (a refresh, back from a game, a section turned off), every row stays where it was scrolled to.
 const strips = {};
 function keepStrips() {
+  keepHomeStrips();
   for (const el of document.querySelectorAll('.store-front .hrow[data-sec] .tiles')) strips[el.parentNode.dataset.sec] = el.scrollLeft;
 }
 function renderFront() {

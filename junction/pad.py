@@ -12,6 +12,7 @@ Xbox controllers (and anything Steam Input or DS4Windows presents as one) work t
 import ctypes
 import os
 import time
+import traceback
 from ctypes import wintypes
 
 BUTTONS = {0x0001: "up", 0x0002: "down", 0x0004: "left", 0x0008: "right",
@@ -111,7 +112,7 @@ def run(on_press, on_connected, on_guide=None, rate=60):
     prev, since, last_sent = set(), {}, {}
     was_connected = False
     while True:
-        time.sleep(1 / rate)
+        time.sleep(1 / rate if connected else 0.5)  # nothing to read: only look for one now and then
         now = time.monotonic()
         # Asking an empty slot is slow, so look for new controllers only every two seconds.
         slots = list(connected)
@@ -130,7 +131,10 @@ def run(on_press, on_connected, on_guide=None, rate=60):
             was_connected = bool(connected)
             on_connected(was_connected)
         if "guide" in held and "guide" not in prev and on_guide:
-            on_guide()
+            try:
+                on_guide()
+            except Exception:  # noqa: BLE001 - the controller goes on working
+                traceback.print_exc()
         if not _in_front():
             prev, since = held, {}
             continue

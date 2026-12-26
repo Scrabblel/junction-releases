@@ -163,3 +163,5 @@ function syncTrailers() {
 document.addEventListener('visibilitychange', syncTrailers);
 addEventListener('focus', syncTrailers);
 addEventListener('blur', syncTrailers);
+// (see looks.css: what doesn't move while another window is in front)
+for (const [ev, away] of [['focus', false], ['blur', true]]) addEventListener(ev, () => document.documentElement.classList.toggle('away', away));

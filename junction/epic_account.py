@@ -180,7 +180,11 @@ def _graphql(query, variables, token=None):
         headers["Authorization"] = f"bearer {token}"
     req = urllib.request.Request(GRAPHQL_URL, data=json.dumps({"query": query, "variables": variables}).encode(), headers=headers)
     with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r).get("data") or {}
+        answer = json.load(r)
+    data = answer.get("data") or {}
+    if answer.get("errors") and not any(data.values()):  # not an answer, so not "no achievements" either
+        raise ValueError(f"Epic: {(answer['errors'][0] or {}).get('message')}")
+    return data
 
 
 def _schema(namespace):

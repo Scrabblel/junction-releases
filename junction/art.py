@@ -27,7 +27,7 @@ _EDITION = re.compile(
 
 # A remaster or remake is another game, though normalize() makes the names alike: "Oblivion - Game of the Year
 # Edition" must not become "Oblivion Remastered".
-_REMADE = re.compile(r"\b(remaster(ed)?|remake)\b")
+_REMADE = re.compile(r"\b(remaster(ed)?|remake|definitive edition)\b")
 
 
 def remade(name):
@@ -37,9 +37,27 @@ def remade(name):
 def normalize(name):
     n = re.sub(r"[™®©]", "", name or "").lower().replace("&", " and ")
     n = re.sub(r"['’]", "", n)
-    n = re.sub(r"[^a-z0-9]+", " ", n)
-    n = _EDITION.sub(" ", n)
-    return re.sub(r"\s+", " ", n).strip()
+    # Accents and other marks between Latin letters go; a name in another script (Japanese, Russian) keeps its letters.
+    latin = re.sub(r"[^a-z0-9]+", " ", n).strip()
+    n = latin if re.search(r"[a-z]", latin) else re.sub(r"[\W_]+", " ", n).strip()
+    short = re.sub(r"\s+", " ", _EDITION.sub(" ", n)).strip()
+    return short or n  # a game that's called "Ultimate" keeps its name: "" would match any other like it
+
+
+def title_key(name):
+    """normalize(), with a remaster or remake told apart from the original."""
+    return normalize(name) + (" (remade)" if remade(name) else "")
+
+
+def both_ways(found, known):
+    """{title_key: value}, also under the other kind of key (remade or not) for a game that `known` (every title_key
+    there is) has in only one kind: launchers don't always agree on whether a name says "Remastered"."""
+    out = dict(found)
+    for k, v in found.items():
+        other = k.removesuffix(" (remade)") if k.endswith(" (remade)") else k + " (remade)"
+        if other not in known:
+            out.setdefault(other, v)
+    return out
 
 
 STEAM_API = "https://api.steampowered.com/"

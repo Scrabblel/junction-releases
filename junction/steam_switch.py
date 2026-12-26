@@ -72,8 +72,8 @@ def signed_in_steamid():
 
 def steam_running():
     out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq steam.exe", "/NH"],
-                         capture_output=True, text=True, creationflags=NO_WINDOW).stdout
-    return "steam.exe" in out.lower()
+                         capture_output=True, creationflags=NO_WINDOW).stdout
+    return b"steam.exe" in (out or b"").lower()  # as bytes: the words around it are in Windows' language
 
 
 def _mark_auto_login(text, steamid):

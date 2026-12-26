@@ -10,6 +10,8 @@ import re
 import string
 import winreg
 
+from . import config
+
 LAUNCHERS = {
     "steam": "Steam",
     "epic": "Epic Games",
@@ -31,7 +33,7 @@ UNINSTALL_KEYS = [
 
 # Steam entries that are runtimes or tools rather than games.
 STEAM_SKIP_IDS = {"228980", "1070560", "1391110", "1628350", "1493710"}
-STEAM_SKIP_NAME = re.compile(r"redistributable|steamworks|proton|steam linux runtime|dedicated server|\bsdk\b"
+STEAM_SKIP_NAME = re.compile(r"redistributable|steamworks|^proton (?:\d|experimental|hotfix|next|easyanticheat|battleye)|steam linux runtime|dedicated server|\bsdk\b"
                              r"|staging branch| - unstable$| RU$", re.I)
 # Installed through Steam but not games: listed, hidden until the user un-hides them.
 STEAM_TOOL_IDS = {"431960", "250820"}  # Wallpaper Engine, SteamVR
@@ -183,7 +185,7 @@ def _my_steam_users():
     ones Steam remembers on this PC, except the ones removed in Junction (when neither is known: every account here
     except the removed ones)."""
     try:
-        from . import config, steam_switch
+        from . import steam_switch
         s = config.load_settings()
     except Exception:  # noqa: BLE001
         return None, set()
@@ -226,6 +228,19 @@ def _steam_stats(root):
     return stats
 
 
+def _number(text):
+    return int(text) if str(text or "").isdigit() else 0
+
+
+def _app_state(acf):
+    """What Steam wrote about one game; {} when the file just went, or is damaged: one game never costs you the rest."""
+    try:
+        state = _ci(parse_vdf(config.read_held(lambda: _read(acf))), "AppState")
+    except (FileNotFoundError, ValueError, IndexError, KeyError):
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
 def find_steam():
     root = _steam_root()
     if not root:
@@ -242,11 +257,11 @@ def find_steam():
     games, seen = [], set()
     for lib in libraries:
         for acf in glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf")):
-            state = _ci(parse_vdf(_read(acf)), "AppState") or {}
+            state = _app_state(acf)
             appid, name = state.get("appid"), state.get("name") or ""
-            if not appid or appid in seen or appid in STEAM_SKIP_IDS or STEAM_SKIP_NAME.search(name):
+            if not str(appid or "").isdigit() or appid in seen or appid in STEAM_SKIP_IDS or STEAM_SKIP_NAME.search(name):
                 continue
-            if not int(state.get("StateFlags") or 0) & 4:  # 4 = fully installed
+            if not _number(state.get("StateFlags")) & 4:  # 4 = fully installed
                 continue
             seen.add(appid)
             s = stats.get(appid, {})
@@ -282,9 +297,9 @@ def steam_downloads():
     out = []
     for lib in dict.fromkeys(l.lower() for l in libraries):
         for acf in glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf")):
-            state = _ci(parse_vdf(_read(acf)), "AppState") or {}
-            total, done = int(state.get("BytesToDownload") or 0), int(state.get("BytesDownloaded") or 0)
-            flags = int(state.get("StateFlags") or 0)
+            state = _app_state(acf)
+            total, done = _number(state.get("BytesToDownload")), _number(state.get("BytesDownloaded"))
+            flags = _number(state.get("StateFlags"))
             if total and done < total and flags & (2 | 1024):  # 2 = update required, 1024 = update running
                 try:
                     built = int(state.get("buildid") or 0)  # a first download has no build yet
@@ -684,7 +699,7 @@ def find_xbox():
                 continue
             try:
                 tree = ET.parse(cfg).getroot()
-            except ET.ParseError:
+            except (ET.ParseError, OSError):
                 continue
             nodes = {}
             for el in tree.iter():

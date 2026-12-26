@@ -14,7 +14,9 @@ function playOptions(t) {
   return out.sort((a, b) => isInstalled(b.copy) - isInstalled(a.copy));
 }
 const optionLabel = o => `${lib.launchers[o.copy.launcher]}${o.steamId ? ` · ${accountName(o.steamId)}` : ''}`;
-const savedOption = t => playOptions(t).find(o => o.key === prefs.playWith[t.id]) || null;
+// Kept under the game's key, which stays the same when a copy comes or goes (before 1.2.5: under its id then).
+const savedOption = t => { const keys = idsOf(t).map(id => prefs.playWith[id]).filter(Boolean); return playOptions(t).find(o => keys.includes(o.key)) || null; };
+const forgetChoice = t => { for (const id of idsOf(t)) delete prefs.playWith[id]; };
 
 // What every layout's game page is made of: facts about the game, the ways to play it, and the tabs underneath.
 function gameBits(t) {
@@ -186,5 +188,8 @@ function redrawHoldingPlace() {
   }
   main.scrollTop = y;
   if (scroller !== main) scroller.scrollTop = sy;
+  markPicked();
 }
+// After a change to the game on its page: the page stays where it is. Anywhere else, the page is drawn as usual.
+const redrawInPlace = () => (state.view.name === 'game' ? redrawHoldingPlace() : render());
 

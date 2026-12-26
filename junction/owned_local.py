@@ -28,7 +28,7 @@ import urllib.parse
 import winreg
 
 from . import config, ea_account
-from .art import normalize, remade
+from .art import title_key
 from .launchers import HKLM, UNINSTALL_KEYS, _game, _reg_values
 
 # Epic library entries that are tools or extras rather than games.
@@ -274,8 +274,11 @@ def ubisoft_owned():
     names = _ubisoft_names()
     games, seen = [], set()
     for path in glob.glob(os.path.join(owned, "*")):
-        with open(path, "rb") as f:
-            data = f.read()
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except FileNotFoundError:
+            continue
         # 4-byte version, 256-byte signature, 4-byte length, then the protobuf.
         if len(data) < 264 or struct.unpack_from("<I", data, 260)[0] != len(data) - 264:
             continue
@@ -329,7 +332,7 @@ def _add_ea(games, s):
     owned = ea_account.owned_games()
     if not owned:
         return
-    same = lambda name: (normalize(name), remade(name))  # noqa: E731
+    same = title_key
     here = [g for g in games if g["launcher"] == "ea"]
     by_name = {same(g["name"]): g for g in here}
     by_folder = {os.path.normcase(os.path.normpath(g["installDir"])): g for g in here if g["installDir"]}
@@ -358,6 +361,13 @@ def _add_ea(games, s):
         config.write_cache("ea_ids.json", was)
 
 
+def _known_before(launcher):
+    """[(key, name, install address, cover)] of this launcher's games that weren't installed, from the last library."""
+    return [(g["id"].split(":", 1)[1], g["name"], g["launch"], (g.get("art") or {}).get("cover"))
+            for g in (config.read_cache("library.json") or {}).get("games") or []
+            if g.get("launcher") == launcher and not g.get("installed") and g.get("launch")]
+
+
 def add_owned(games):
     """Add the uninstalled games owned on GOG, Epic, Ubisoft and EA to `games` (from launchers.find_all).
 
@@ -374,18 +384,18 @@ def add_owned(games):
         s = summary[launcher] = {"games": 0, "added": 0}
         try:
             owned = reader()
+            rows = [shape(*row) for row in owned]
         except Exception as e:  # noqa: BLE001 - a changed file format must not break the scan
             s["error"] = f"{type(e).__name__}: {e}"
-            continue
+            rows = _known_before(launcher)  # its file may just be in use: the games of last time stay
         have = {g["id"] for g in games if g["launcher"] == launcher}
-        have_names = {normalize(g["name"]) for g in games if g["launcher"] == launcher}
-        for row in owned:
-            key, name, uri, cover = shape(*row)
+        have_names = {title_key(g["name"]) for g in games if g["launcher"] == launcher}
+        for key, name, uri, cover in rows:
             s["games"] += 1
-            if f"{launcher}:{key}" in have or normalize(name) in have_names:
+            if f"{launcher}:{key}" in have or title_key(name) in have_names:
                 continue
             _add(games, launcher, key, name, uri, cover)
-            have_names.add(normalize(name))
+            have_names.add(title_key(name))
             s["added"] += 1
     if ea_account.signed_in():
         s = summary["ea"] = {"games": 0, "added": 0}

@@ -72,7 +72,7 @@ function pickAction(what, btn) {
       for (const id of keepIds(t)) { if (hide) toggle('hidden', id, true); else if (t.hiddenByDefault) toggle('shown', id, true); }
     }
     savePrefs(); clearPicked(); render();
-    return toast(hide ? `${them} ${n === 1 ? 'is' : 'are'} hidden. Find ${n === 1 ? 'it' : 'them'} again under More › Show hidden games.` : `${them} ${n === 1 ? 'is' : 'are'} back in your library.`);
+    return toast(hide ? `${them} ${n === 1 ? 'is' : 'are'} hidden. Find ${n === 1 ? 'it' : 'them'} again in the Library, ${hiddenWhere()}.` : `${them} ${n === 1 ? 'is' : 'are'} back in your library.`);
   }
   if (what === 'collection') {
     // A small menu over the button: your collections, or a new one.

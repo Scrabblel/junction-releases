@@ -44,7 +44,7 @@ document.addEventListener('click', e => {
   if (t.id === 'friends-btn') return friendsPanel();
   if (t.dataset.shot) {
     const i = Number(t.dataset.shot);
-    return state.view.name === 'price' ? openShots(store.games[state.view.id].screenshots || [], i) : lightbox(findGame(state.view.id), i);
+    return state.view.name === 'price' ? openShots(store.games[state.view.id].screenshots || [], i) : lightbox(shownGame(), i);
   }
   if (t.dataset.unwish) {
     const sg = store.games[t.dataset.unwish];
@@ -89,8 +89,7 @@ document.addEventListener('click', e => {
   if (t.dataset.price) {
     if (state.view.name === 'home') state.scroll.home = scroller('home').scrollTop;
     // From a game page, Back on the store page returns to that game.
-    if (state.view.name === 'game') return go({ name: 'price', id: t.dataset.price, from: 'library', back: state.view.id, gameFrom: state.view.from, gameBack: state.view.back });
-    if (shownGame()) return go({ name: 'price', id: t.dataset.price, from: 'library', back: shownGame().id, gameFrom: sectionOf(state.view) });
+    if (shownGame()) return openPriceOf(t.dataset.price);
     const from = t.dataset.from || (state.view.name === 'browse' ? 'browse' : sectionOf(state.view)), z = zoomSource();
     return go({ name: 'price', id: t.dataset.price, from }).then(() => zoomInto(z));
   }
@@ -114,8 +113,12 @@ document.addEventListener('click', e => {
   }
   if ('miniPlay' in t.dataset && shownGame()) return startGame(shownGame());
   if (t.dataset.update) return updateGame(t.dataset.update);
-  if (t.dataset.achFilter) { state.achFilter = t.dataset.achFilter; state.achAll = false; return fillAchievements(shownGame()); }
-  if ('achMore' in t.dataset) { state.achAll = true; return fillAchievements(shownGame()); }
+  if (t.dataset.achFilter) {
+    const f = state.achFilter = t.dataset.achFilter;
+    state.achAll = false;
+    return fillAchievements(shownGame()).then(() => $(`[data-ach-filter="${f}"]`)?.focus({ preventScroll: true }));
+  }
+  if ('achMore' in t.dataset) { state.achAll = true; return fillAchievements(shownGame()).then(() => $('[data-ach-filter][aria-pressed="true"]')?.focus({ preventScroll: true })); }
   if (t.dataset.clPick) return classicPick(t.dataset.clPick);
   if (t.dataset.clFeat) return classicFeat(Number(t.dataset.clFeat));
   if (t.dataset.sfFeat) return showFeature(Number(t.dataset.sfFeat));
@@ -125,6 +128,7 @@ document.addEventListener('click', e => {
     if (isWished(t.dataset.sfwish)) popStar(btn);
     return btn?.focus({ preventScroll: true });
   }
+  if ('clGenreOff' in t.dataset) { state.genre = ''; return redrawHoldingPlace(); }
   if (t.dataset.clFilter) { state.clFilter = t.dataset.clFilter; return refreshClassicList(); }
   if ('revealName' in t.dataset) {
     const txt = t.closest('.txt');
@@ -154,6 +158,7 @@ document.addEventListener('click', e => {
   if ('editHome' in t.dataset) return homeSectionsDialog();
   if (t.dataset.see) {
     resetLibraryFilters();
+    prefs.scope = 'all';  // all of the row's games, also when the Library was on Installed
     const s = t.dataset.see;
     if (s.startsWith('col:')) state.collection = s.slice(4);
     else if (SPECIAL[s]) { state.special = s; state.sort = SPECIAL[s][2]; }
@@ -172,7 +177,7 @@ document.addEventListener('click', e => {
   if (t.dataset.option) return chooseOption(Number(t.dataset.option));
   if (t.dataset.density) { prefs.density = t.dataset.density; savePrefs(); return render(); }
   if (t.dataset.copy) { state.copy[state.view.id] = t.dataset.copy; return render(); }
-  if (t.dataset.libGenre) { resetLibraryFilters(); state.genre = t.dataset.libGenre; return go({ name: 'library' }); }
+  if (t.dataset.libGenre) { resetLibraryFilters(); prefs.scope = 'all'; state.genre = t.dataset.libGenre; return go({ name: 'library' }); }
   if (t.dataset.collection) {
     state.collection = state.collection === t.dataset.collection ? '' : t.dataset.collection;
     state.view = { name: 'library' };
@@ -205,7 +210,7 @@ document.addEventListener('click', e => {
   const copy = g && activeCopy(g);
   switch (t.id) {
     case 'play': case 'install': return g && startGame(g);
-    case 'forget-choice': delete prefs.playWith[g.id]; savePrefs(); redrawShown(); return startGame(g);
+    case 'forget-choice': forgetChoice(g); savePrefs(); redrawShown(); return startGame(g);
     case 'fav': return toggleFav(g);
     case 'hide': return toggleHide(g);
     case 'uninstall': return uninstallDialog(g);
@@ -226,7 +231,7 @@ document.addEventListener('click', e => {
     case 'compare': return comparePrices(g);
     case 'new-collection': return collectionDialog(g || null);
     case 'new-collection-side': return collectionDialog(null);
-    case 'show-all': resetLibraryFilters(); return go({ name: 'library' });
+    case 'show-all': resetLibraryFilters(); prefs.scope = 'all'; return go({ name: 'library' });
     case 'clear-library': resetLibraryFilters(); return render();
     case 'delete-collection': {
       const name = state.collection;
@@ -262,8 +267,9 @@ document.addEventListener('input', e => {
   state.browse.limit = 60;
   clearTimeout(searchTimer);
   // With the controller's keyboard, wait for a pause between letters, and leave the selection on the keyboard.
-  const kb = !!$('#vkb');
+  const kb = !!$('#vkb'), on = state.view.name;
   searchTimer = setTimeout(async () => {
+    if (state.view.name !== on) return;  // on to another page meanwhile
     const y = $('#main').scrollTop;
     if (state.view.name === 'browse') { renderBrowse(); $('#main').scrollTop = y; } else await go({ name: 'browse' });
     if (kb && $('#vkb')) return vkbShow();
@@ -280,6 +286,7 @@ document.addEventListener('input', e => {
   clearTimeout(libTimer);
   const kb = !!$('#vkb');
   libTimer = setTimeout(() => {
+    if (state.view.name !== 'library') return;
     const y = $('#main').scrollTop;
     renderLibrary();
     if (kb && $('#vkb')) { $('#main').scrollTop = y; return; }
@@ -544,7 +551,7 @@ function focusKey(el) {
   if (!el || el === document.body || !$('#app').contains(el)) return null;
   let sel = null;
   if (el.id) sel = `#${CSS.escape(el.id)}`;
-  else for (const a of ['data-focus', 'data-sfocus', 'data-sf-feat', 'data-sfwish', 'data-open', 'data-price', 'data-menu', 'data-quick', 'data-cl-pick', 'data-cl-filter', 'data-swish', 'data-nav', 'data-game-tab', 'data-update', 'data-see', 'data-browse', 'data-scope', 'data-pop', 'data-line', 'data-line-clear', 'data-density', 'data-shop', 'data-genre', 'data-unlib', 'data-unfilter', 'data-shot', 'data-wish-dlc', 'data-lib-genre', 'data-store-tab', 'data-edit-home', 'data-lt-to', 'data-lt-step', 'data-uninstall', 'href']) {
+  else for (const a of ['data-focus', 'data-sfocus', 'data-sf-feat', 'data-sfwish', 'data-open', 'data-price', 'data-menu', 'data-quick', 'data-cl-pick', 'data-cl-filter', 'data-swish', 'data-nav', 'data-game-tab', 'data-ach-filter', 'data-ach-more', 'data-in-collection', 'data-cl-genre-off', 'data-update', 'data-see', 'data-browse', 'data-scope', 'data-pop', 'data-line', 'data-line-clear', 'data-density', 'data-shop', 'data-genre', 'data-unlib', 'data-unfilter', 'data-shot', 'data-wish-dlc', 'data-lib-genre', 'data-store-tab', 'data-edit-home', 'data-lt-to', 'data-lt-step', 'data-uninstall', 'href']) {
     const v = el.getAttribute(a);
     if (v != null) { sel = `${el.closest('#focus') ? '#focus ' : ''}${el.tagName.toLowerCase()}[${a}="${CSS.escape(v)}"]`; break; }
   }
@@ -597,7 +604,7 @@ window.junctionRefresh = async (what, info) => {
   } else if (what === 'store') {
     const fresh = await host.store().catch(() => null);
     if (!fresh) return;
-    store = withWishStubs(fresh); storePromise = null; pricesForGone(); checkDeals();
+    store = withWishStubs(fresh); storePromise = null; pricesForGone().then(checkDeals);
     if (['store', 'browse', 'price', 'wishlist'].includes(state.view.name)) redrawWhenFree($('#main').scrollTop);
   }
 };

@@ -8,7 +8,8 @@ function saveCovers() {
   keepSaved('covers', customCovers);
   return ok || savedSync.ready;  // a full browser storage doesn't matter when the file has it
 }
-const customCover = t => t && (customCovers[t.id] || (t.copies || []).map(c => customCovers[c.id]).find(Boolean)) || null;
+// Kept under the game's key, which stays the same when a copy comes or goes (before 1.2.5: under its id then).
+const customCover = t => t && (customCovers[t.id] || (t.key && customCovers[`title:${t.key}`]) || (t.copies || []).map(c => customCovers[c.id]).find(Boolean)) || null;
 
 function coverDialog(t) {
   const own = customCover(t);
@@ -27,7 +28,7 @@ function coverDialog(t) {
   closeOnScrim();
   $('#cover-reset')?.addEventListener('click', () => {
     for (const id of idsOf(t)) delete customCovers[id];
-    saveCovers(); closeLayer(); render();
+    saveCovers(); closeLayer(); redrawInPlace();
     toast(`${t.name} has its original cover again.`);
   });
   $('#cover-file').addEventListener('change', e => {
@@ -42,9 +43,10 @@ function coverDialog(t) {
       c.getContext('2d').drawImage(img, (300 - w) / 2, (450 - h) / 2, w, h);
       URL.revokeObjectURL(img.src);
       for (const id of idsOf(t)) delete customCovers[id];
-      customCovers[t.id] = c.toDataURL('image/jpeg', .85);
-      if (!saveCovers()) { delete customCovers[t.id]; return toast('This browser has no room left for more covers.'); }
-      closeLayer(); render();
+      const key = `title:${t.key}`;
+      customCovers[key] = c.toDataURL('image/jpeg', .85);
+      if (!saveCovers()) { delete customCovers[key]; return toast('This browser has no room left for more covers.'); }
+      closeLayer(); redrawInPlace();
       toast(`New cover for ${t.name}.`);
     };
     img.onerror = () => toast("That file isn't a picture Junction can read.");
@@ -101,7 +103,9 @@ async function tintFrom(src, key) {
 }
 
 // ---------- screenshots, trailer clip, achievements ----------
-const mediaOf = t => t.copies.map(c => c.media).find(m => m && (m.clip || m.screenshots.length)) || null;
+// What Steam gave for a game (by app id) stays here: the library itself is replaced at every refresh.
+const mediaKept = new Map();
+const mediaOf = t => [...t.copies.map(c => c.media), t.steamAppId && mediaKept.get(String(t.steamAppId))].find(m => m && (m.clip || m.screenshots?.length)) || null;
 function mediaHtml(t) {
   const m = mediaOf(t);
   const still = lessMotion() || !prefs.trailers;  // the clip waits for you to press play
@@ -153,12 +157,16 @@ const achSource = c => c.launcher === 'steam' ? c.steamAppId : c.id;
 const achSources = t => [...new Set(achievementsOf(t).map(([, , c]) => achSource(c)).filter(Boolean))];
 // Every achievement, loaded the first time a game shows them: names, rarity and who unlocked what.
 let achData = null, achLoading = null;
-const achWaits = {};
+const achWaits = {}, achFailed = new Set();  // failed: no answer just now, so it's asked again the next time
 async function loadAchievements(t, ids = achSources(t)) {
   if (!achData) await (achLoading ||= host.achievements().then(d => (achData = d || { games: {} })).catch(() => (achData = { games: {} })));
   // The app hands out one game at a time; the artifact's file has them all.
   if (achData.perGame) await Promise.all(ids.filter(id => !(id in achData.games)).map(id =>
-    achWaits[id] ||= host.achievements(id).then(g => { achData.games[id] = g || null; }).catch(() => { achData.games[id] = null; })));
+    achWaits[id] ||= host.achievements(id).then(g => {
+      if (g?.noAnswer) throw new Error('no answer');
+      achData.games[id] = g || null;
+      achFailed.delete(id);
+    }).catch(() => { achFailed.add(id); delete achWaits[id]; })));
   return achData;
 }
 // The library only counts the achievements of games you played (or it would ask the launchers about every game you
@@ -170,6 +178,7 @@ async function askAchievements(t) {
   for (const c of copies) achAsked.set(c.id, null);
   await loadAchievements(t, [...new Set(copies.map(achSource))]);
   for (const c of copies) {
+    if (achFailed.has(achSource(c))) { achAsked.delete(c.id); continue; }
     const g = achData.games[achSource(c)], who = Object.entries(g?.who || {});
     if (g?.list?.length && who.length) achAsked.set(c.id, Object.fromEntries(who.map(([w, at]) => [w, [at.filter(Boolean).length, g.list.length]])));
   }
@@ -227,7 +236,10 @@ async function fillAchievements(t) {
   await loadAchievements(t);
   if (!$('#ach-full') || shownGame()?.id !== t.id) return;
   const a = achFor(t, state.achSid[t.id]);
-  if (!a) return;
+  if (!a) {
+    if (achSources(t).some(id => achFailed.has(id))) box.insertAdjacentHTML('beforeend', '<p class="note">The list isn’t coming in right now. Open this tab again in a while.</p>');
+    return;
+  }
   const f = state.achFilter;
   const shown = f === 'got' ? a.got : f === 'locked' ? a.locked : [...a.got, ...a.locked];
   const limit = state.achAll ? shown.length : 12;

@@ -76,7 +76,7 @@
     --line-steam: #2a78bd; --line-epic: #59626e; --line-gog: #8547dc; --line-ubisoft: #0d8c8f;
     --line-ea: #e0453d; --line-battlenet: #4f5ee8; --line-rockstar: #c45a10; --line-xbox: #4a8a10; --line-manual: #c25bb5;
     --title-shadow: none;
-    --wash-mid: 28%; --wash-mid-at: 36%; --wash-end: 60%; --wash-bottom: 40%; --wash-bottom-at: 22%; --wash-bottom-end: 46%; --shade: 30%;
+    --wash-mid: 42%; --wash-mid-at: 36%; --wash-end: 74%; --wash-bottom: 52%; --wash-bottom-at: 22%; --wash-bottom-end: 58%; --shade: 44%;
   }
 }
 html, body { height: 100%; margin: 0; }

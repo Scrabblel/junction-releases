@@ -13,9 +13,12 @@ function loadPrefs(saved) {
     const start = { ...defaults }, p = Object.assign(defaults, saved || JSON.parse(localStorage.getItem(PREFS_KEY)) || {});
     // A list that isn't one (a file changed by hand, a damaged backup) would stop every page: start that one over.
     for (const k in start) {
-      const list = Array.isArray(start[k]) || /^(stats|store|home)(Cards|Sections)$/.test(k);
+      const list = Array.isArray(start[k]) || k === 'statsCards' || k === 'storeSections';
       if (list ? !Array.isArray(p[k]) && p[k] !== start[k] : start[k] && typeof start[k] === 'object' && (!p[k] || typeof p[k] !== 'object')) p[k] = start[k];
     }
+    // Home's sections: a list for each layout.
+    if (p.homeSections && (typeof p.homeSections !== 'object' || Array.isArray(p.homeSections))) p.homeSections = null;
+    for (const l in p.homeSections || {}) if (!Array.isArray(p.homeSections[l])) p.homeSections[l] = null;
     for (const l of LAUNCHER_ORDER) {
       if (!p.launcherOrder.includes(l)) p.launcherOrder.splice(Math.min(LAUNCHER_ORDER.indexOf(l), p.launcherOrder.length), 0, l);
     }

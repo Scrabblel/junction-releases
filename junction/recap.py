@@ -34,8 +34,10 @@ def source_of(g):
 
 
 def review(games, achievements_for, year):
-    """{"year", "unlocked", "months": [12 counts], "games": {game id: count}, "rarest": [...], "perfect": [...],
-    "first": {...} or None}. `achievements_for(source)` gives a list in the page's format (Api.get_achievements)."""
+    """{"year", "unlocked", "months": [12 counts], "byMonth": {game id: [12 counts]}, "games": {game id: count},
+    "rarest": [...], "perfect": [...], "firsts": [each game's first unlock], "looked", "answered": how many lists were
+    asked for and came in}. More of the rarest than fit, and per game: the page leaves out the games you hide.
+    `achievements_for(source)` gives a list in the page's format (Api.get_achievements)."""
     start, end = year_bounds(year)
     # Played in that year or after it: a game played last year and again this January still unlocked things last year.
     played = [g for g in games if start <= (g.get("lastPlayed") or 0) and g.get("achievements")]
@@ -44,7 +46,7 @@ def review(games, achievements_for, year):
         by_source.setdefault(source_of(g), g)
     with ThreadPoolExecutor(6) as pool:
         lists = dict(zip(by_source, pool.map(achievements_for, by_source)))
-    months, per_game, unlocks, perfect = [0] * 12, {}, [], []
+    months, by_month, per_game, unlocks, perfect = [0] * 12, {}, {}, [], []
     for src, data in lists.items():
         g = by_source[src]
         rows, who = (data or {}).get("list") or [], (data or {}).get("who") or {}
@@ -62,7 +64,9 @@ def review(games, achievements_for, year):
             latest = max(latest, max(times))
             if not (start <= when < end):
                 continue
-            months[datetime.datetime.fromtimestamp(when).month - 1] += 1
+            month = datetime.datetime.fromtimestamp(when).month - 1
+            months[month] += 1
+            by_month.setdefault(g["id"], [0] * 12)[month] += 1
             per_game[g["id"]] = per_game.get(g["id"], 0) + 1
             pct = row[3] if len(row) > 3 else None
             unlocks.append({"game": g["id"], "name": row[0], "desc": row[1] if not (len(row) > 2 and row[2]) else "",
@@ -71,9 +75,12 @@ def review(games, achievements_for, year):
             perfect.append({"game": g["id"], "at": latest})
     rated = sorted((u for u in unlocks if u["pct"]), key=lambda u: u["pct"])
     unlocks.sort(key=lambda u: u["at"])
-    return {"year": year, "unlocked": len(unlocks), "months": months, "games": per_game, "rarest": rated[:5],
-            "perfect": sorted(perfect, key=lambda p: p["at"]), "first": unlocks[0] if unlocks else None,
-            "looked": len(by_source), "answered": sum(1 for d in lists.values() if d)}
+    firsts = {}
+    for u in unlocks:
+        firsts.setdefault(u["game"], u)
+    return {"year": year, "unlocked": len(unlocks), "months": months, "byMonth": by_month, "games": per_game,
+            "rarest": rated[:60], "perfect": sorted(perfect, key=lambda p: p["at"]), "firsts": list(firsts.values()),
+            "looked": len(by_source), "answered": sum(1 for d in lists.values() if not (d or {}).get("noAnswer"))}
 
 
 # ---------- hours played in a year ----------
@@ -85,8 +92,9 @@ def replay(key, steamid, year):
     """Steam Replay for one account and year: {"apps": {app id: [12 months of minutes]}, "new": [app ids first played
     that year], "streak": {"days", "start": "YYYY-MM-DD", "apps": [...]} or None}, or None when Steam has nothing to
     give (a private Replay, no play that year, a wrong key). Kept in the cache: past years don't change, and this
-    year's is for when Steam doesn't answer."""
-    final = year < time.localtime().tm_year
+    year's is for when Steam doesn't answer. A year only counts as past two weeks into the next one: Replay runs behind,
+    so until then its last week of December isn't in it yet."""
+    final = time.time() > year_bounds(year)[1] + 2 * REPLAY_LAG
     whole, so_far = (os.path.join(config.CACHE_DIR, f"replay-{steamid}-{year}{end}.json") for end in ("", "-so-far"))
 
     def kept_in(path):

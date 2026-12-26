@@ -6,10 +6,21 @@ const yearReviews = {};
 function askYearReview(year) {
   const kept = yearReviews[year];
   if (kept && Date.now() - kept.at < 10 * 60e3) return kept.promise;
-  const promise = host.inApp ? host.yearReview(year).catch(() => null) : Promise.resolve(null);
+  // No launcher answered: that's no answer, not "nothing unlocked".
+  const promise = host.inApp ? host.yearReview(year).then(v => (v ? { ...v, noAnswer: v.looked > 0 && !v.answered } : null)).catch(() => null) : Promise.resolve(null);
   yearReviews[year] = { at: Date.now(), promise };
+  promise.then(v => { if (v && v.answered < v.looked && yearReviews[year]) yearReviews[year].at -= 9 * 60e3; });  // some didn't: again in a minute
   promise.then(v => { if (!v && yearReviews[year]?.promise === promise) delete yearReviews[year]; });
   return promise;
+}
+// The year's achievements without the games you hide (or that have left the library).
+function shownReview(v) {
+  if (!v) return v;
+  const shown = id => { const t = findGame(id); return !!t && !isHidden(t); };
+  const only = o => Object.fromEntries(Object.entries(o || {}).filter(([id]) => shown(id))), games = only(v.games), months = Array(12).fill(0);
+  for (const m of Object.values(only(v.byMonth))) m.forEach((n, i) => { months[i] += n; });
+  return { ...v, games, months, unlocked: months.reduce((a, b) => a + b, 0), rarest: (v.rarest || []).filter(u => shown(u.game)).slice(0, 5),
+    perfect: (v.perfect || []).filter(p => shown(p.game)), first: (v.firsts || []).find(u => shown(u.game)) || null };
 }
 // The games played in a year: the ones last played in it, and (once the app has counted) the ones with hours or
 // unlocks in it. In January last year's recap needs both: a game played then may have been played again since.
@@ -62,8 +73,8 @@ function yearRecap(year = recapYear()) {
   // The achievements come from the launchers, which takes a moment: their pages join in when they're here.
   asked.then(review => {
     if (!$('.recap')) return;
-    r.review = review;
-    r.played = recapPlayed(year, review);
+    r.review = shownReview(review);
+    r.played = recapPlayed(year, r.review);
     r.top = recapTop(r.played);
     r.pending = false;
     show(r.page, 0);
@@ -192,6 +203,12 @@ function recapPages(r) {
       <h2>Counting what you played and unlocked…</h2>
       <p class="rp-sub">Junction is asking the launchers. This takes a few seconds the first time.</p>
     </div>`);
+  if (v?.noAnswer) pages.push(() => `
+    <div class="rp">
+      <p class="rp-kicker">Achievements</p>
+      <h2>Your achievements aren’t coming in right now</h2>
+      <p class="rp-sub">The launchers didn’t answer. Open your year again in a while to see them.</p>
+    </div>`);
   if (v?.unlocked) {
     const best = v.months.indexOf(Math.max(...v.months)), max = Math.max(...v.months, 1);
     const most = Object.entries(v.games || {}).map(([id, c]) => [findGame(id), c]).filter(([t]) => t && !isHidden(t)).sort((a, b) => b[1] - a[1])[0];
@@ -230,7 +247,7 @@ function recapPages(r) {
   pages.push(() => recapCard(r));
   return pages;
 }
-const dayOfYear = () => { const d = new Date(); return Math.floor((d - new Date(d.getFullYear(), 0, 1)) / 864e5) + 1; };
+const dayOfYear = () => { const d = new Date(); return Math.round((new Date(d.toDateString()) - new Date(d.getFullYear(), 0, 1)) / 864e5) + 1; };
 // Hours played this year (from the app: Steam Replay, Steam's logs, Junction's own timing), per title.
 function recapHours(r) {
   const v = r.review?.hours;
@@ -254,8 +271,8 @@ function recapHours(r) {
     both: 'Steam’s hours come from Steam Replay and Steam’s logs on this PC' }[v.steam];
   const note = `${steam ? `${steam}; other` : 'Other'} launchers’ from Junction, which times them while it’s open or in the tray.`;
   return {
-    total: Math.round(minutes / 60), minutes, months: v.months, all, per, top: all.slice(0, 5), note, games: ids,
-    fresh: [...new Set((v.fresh || []).map(id => findGame(id)?.id).filter(Boolean))], streak: v.streak,
+    total: Math.round(minutes / 60), minutes, months: Array.from({ length: 12 }, (_, i) => [...perMonth.values()].reduce((s, m) => s + m[i], 0)), all, per, top: all.slice(0, 5), note, games: ids,
+    fresh: [...new Set((v.fresh || []).map(findGame).filter(t => t && !isHidden(t)).map(t => t.id))], streak: v.streak,
     genres: Object.entries(perGenre).sort((a, b) => b[1] - a[1]),
     since: v.since, genreTop: g => all.find(([t]) => genreOf(t) === g)?.[0],
     monthTop: i => [...perMonth].sort((a, b) => b[1][i] - a[1][i]).find(([, m]) => m[i] > 0)?.[0],

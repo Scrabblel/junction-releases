@@ -52,13 +52,22 @@ def web_uri(url, timeout=15):
         return None
 
 
+NOT_ON_STEAM_FOR = 30 * 86400  # seconds before a game Steam didn't have is looked up again
+
+
 def _steam_appids(games, progress):
     """Find the Steam app id of games from other launchers, for art and genres. Lookups are cached."""
     known = config.read_cache("appids.json", {})
     if known.get("_v") != 2:  # before 1.0.1 a remaster could match the original: look edition names up again
         known = {n: a for n, a in known.items() if n != "_v" and not art._EDITION.search(n.lower())}
         known["_v"] = 2
-    missing = [g for g in games if g["artAppId"] is None and g["name"] not in known]
+    # When Steam last didn't have a game: it may have come there since, so that's asked again after a month.
+    now, none = time.time(), known.setdefault("_none", {})
+    for name, appid in known.items():
+        if appid is None:
+            none.setdefault(name, now)
+    missing = [g for g in games if g["artAppId"] is None
+               and (g["name"] not in known or now - none.get(g["name"], now) > NOT_ON_STEAM_FOR)]
     if missing:
         _log(progress, f"Looking up {len(missing)} games on Steam")
     def look(name):
@@ -71,6 +80,9 @@ def _steam_appids(games, progress):
         for name, appid, ok in pool.map(look, dict.fromkeys(g["name"] for g in missing)):
             if ok:
                 known[name] = appid
+                none.pop(name, None)
+                if appid is None:
+                    none[name] = now
     if missing:
         config.write_cache("appids.json", known)
     for g in games:
@@ -134,7 +146,10 @@ def _grid_cover(key, name, max_age=7 * 86400):
     hit = _grid_known.get(name)
     if hit and (hit[0] or time.time() - hit[1] < max_age):
         return hit[0]
-    cover = extras.steamgriddb_cover(key, name)
+    try:
+        cover = extras.steamgriddb_cover(key, name)
+    except (*NET_ERRORS, KeyError, TypeError):  # no answer isn't "it has no cover": ask again next time
+        return None
     _grid_known[name] = [cover or "", time.time()]
     try:
         config.write_cache("griddb.json", _grid_known)
@@ -187,7 +202,7 @@ def scan(settings=None, progress=None):
             icon = file_uri(g["localArt"])
             if icon:
                 images["icon"] = icon
-        if grid_key and not images.get("cover") and not images.get("header"):
+        if grid_key and not unanswered and not images.get("cover") and not images.get("header"):
             cover = _grid_cover(grid_key, g["name"])
             if cover:
                 images["cover"] = cover
@@ -275,7 +290,7 @@ def add_launcher_playtime(games):
     """Play time the launchers count themselves: GOG Galaxy, Ubisoft Connect (up to date when signed in), Epic and EA
     (when signed in), and Battle.net's last played.
     `playtimeFrom: "launcher"` tells playtime.apply() that this total already holds any time Junction counted."""
-    by_id, by_name = (lambda g: g["id"].split(":", 1)[1]), (lambda g: art.normalize(g["name"]))
+    by_id, by_name = (lambda g: g["id"].split(":", 1)[1]), (lambda g: art.title_key(g["name"]))
     readers = {"gog": (owned_local.gog_playtime, by_id), "ubisoft": (lambda: _ubisoft_times(games), by_id),
                "epic": (epic_account.playtime, by_id), "ea": (ea_account.playtime, by_name),
                "battlenet": (lambda: {k: (None, t) for k, t in owned_local.battlenet_last_played().items()},
@@ -407,7 +422,7 @@ def add_achievement_counts(lib, settings=None, fresh=False):
         elif gog is not None and g["launcher"] == "gog":
             g["achievements"] = None
     _signed_in_counts(lib["games"], "epic", epic_namespace, epic_account.achievement_counts)
-    _signed_in_counts(lib["games"], "ea", lambda g: art.normalize(g["name"]), ea_account.achievement_counts)
+    _signed_in_counts(lib["games"], "ea", lambda g: art.title_key(g["name"]), ea_account.achievement_counts)
     ubisoft = {g["id"].split(":", 1)[1]: g["name"] for g in lib["games"] if g["launcher"] == "ubisoft"}
     _signed_in_counts(lib["games"], "ubisoft", lambda g: g["id"].split(":", 1)[1],
                       lambda ids: ubisoft_account.achievement_counts({p: ubisoft[p] for p in ids}), unplayed=True)
@@ -437,8 +452,8 @@ def reread(game, settings=None):
     g = {k: (list(v) if isinstance(v, list) else dict(v) if isinstance(v, dict) else v) for k, v in game.items()}
     if g["launcher"] == "steam":
         minutes, last = steam_owned.played(g["steamAppId"], g.get("owners"), settings)
-        if minutes:
-            g["playtimeMinutes"] = minutes
+        if minutes:  # (never less: an account that didn't answer isn't in it)
+            g["playtimeMinutes"] = max(minutes, g.get("playtimeMinutes") or 0)
         g["lastPlayed"] = max(g.get("lastPlayed") or 0, last or 0) or None
     else:
         add_launcher_playtime([g])

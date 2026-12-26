@@ -133,7 +133,8 @@ let padPrev = {};
 function pollPads() {
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
   const p = padFromApp ? null : pads[0];
-  if (p) {
+  if (!p) { pollPads.on = false; return; }  // the app reads them, or there's none: the next one starts this again
+  {
     const b = i => !!p.buttons[i]?.pressed, ax = p.axes[0] || 0, ay = p.axes[1] || 0;
     const trig = i => b(i) || (p.buttons[i]?.value || 0) > .5;
     const now = { up: b(12) || ay < -.6, down: b(13) || ay > .6, left: b(14) || ax < -.6, right: b(15) || ax > .6, a: b(0), b: b(1), x: b(2), y: b(3),
@@ -174,11 +175,23 @@ function moveWithin(box, dir) {
 // (after Alt+Tab) resets that. So while a controller is in use, :focus counts as :focus-visible:
 // every :focus-visible rule gets a twin for html.pad-input. A click with the mouse ends it.
 (function padFocusRules() {
-  const sheet = [...document.styleSheets].find(s => !s.href), twins = [];
-  for (const r of sheet?.cssRules || []) {
-    const parts = (r.selectorText || '').split(',').filter(p => p.includes(':focus-visible') && !/:not\([^)]*focus-visible/.test(p));
-    if (parts.length) twins.push(`${parts.map(p => `html.pad-input ${p.trim().replaceAll(':focus-visible', ':focus')}`).join(', ')} { ${r.style.cssText} }`);
-  }
+  // The parts of a selector between its own commas, not those inside :is(…).
+  const split = sel => {
+    const out = [''];
+    let depth = 0;
+    for (const c of sel) {
+      if (c === ',' && !depth) { out.push(''); continue; }
+      depth += c === '(' ? 1 : c === ')' ? -1 : 0;
+      out[out.length - 1] += c;
+    }
+    return out.map(p => p.trim());
+  };
+  const twinsOf = rules => [...rules].map(r => {
+    if (r instanceof CSSMediaRule) { const inside = twinsOf(r.cssRules); return inside && `@media ${r.conditionText} { ${inside} }`; }
+    const parts = split(r.selectorText || '').filter(p => p.includes(':focus-visible') && !/:not\([^)]*focus-visible/.test(p));
+    return parts.length ? `${parts.map(p => (/^html\b/.test(p) ? p.replace('html', 'html.pad-input') : `html.pad-input ${p}`).replaceAll(':focus-visible', ':focus')).join(', ')} { ${r.style.cssText} }` : '';
+  }).filter(Boolean).join('\n');
+  const twins = [...document.styleSheets].map(s => { try { return twinsOf(s.cssRules); } catch { return ''; } });  // (the fonts' own sheet can't be read)
   const style = document.createElement('style');
   style.textContent = twins.join('\n');
   document.head.append(style);
@@ -243,6 +256,7 @@ function padPress(k) {
     }, 80);
   }
   if (k === 'b') {
+    if (!box && $('#session')?.contains(document.activeElement)) { $('#session .s-close').click(); return leaveSession(); }
     // B closes an open Launchers / More pop-up and goes back to its button.
     const pop = !$('#ctx') && document.querySelector('#main .pop.open');
     if (pop) { closePops(); return pop.querySelector('[data-pop]')?.focus(); }
@@ -267,7 +281,20 @@ function padPress(k) {
     return (next === 'home' ? goHome() : go({ name: next })).then(() => setTimeout(() => moveFocus('down'), 60));
   }
   if (k === 'lt' || k === 'rt') return jumpRow(k === 'rt' ? 1 : -1);
+  // The card about the game you just played, in the bottom right: right or down goes into it once there's nothing
+  // further that way on the page, and left or up comes back out of it.
+  const card = $('#session');
+  if (card?.contains(a)) {
+    const next = nearestIn([...card.querySelectorAll('button')], a, k);
+    return next ? next.focus() : k === 'left' || k === 'up' ? leaveSession() : undefined;
+  }
+  const intro = introPage()?.classList.contains('intro');
   moveFocus(k);
+  if (card && !intro && (k === 'right' || k === 'down') && document.activeElement === a) card.querySelector('button')?.focus();
+}
+function leaveSession() {
+  const el = padPress.last?.isConnected ? padPress.last : findByKey(padPress.lastKey);
+  if (el) el.focus({ preventScroll: true }); else document.activeElement?.blur();
 }
 // Jump to the next or previous row (Home, Store, Wishlist) or letter (Library).
 function jumpRow(dir) {
@@ -287,7 +314,7 @@ function jumpRow(dir) {
   pick.scrollIntoView({ block: sec ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 addEventListener('gamepadconnected', () => {
-  if (!pollPads.on) { pollPads.on = true; requestAnimationFrame(pollPads); }
+  if (!pollPads.on && !padFromApp) { pollPads.on = true; requestAnimationFrame(pollPads); }
   padHints(true);
 });
 // In the app, Windows' own controller input arrives here instead. Once it does, the browser's

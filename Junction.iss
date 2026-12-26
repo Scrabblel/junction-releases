@@ -113,6 +113,9 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   QuitJunction;
   Result := '';
+  // Still there (it's busy, or another Windows user can't close it): its files can't be replaced, and half an update is worse than none.
+  if CheckForMutexes('Local\JunctionApp') then
+    Result := 'Junction is still open. Quit it (right-click its icon by the clock), then try again.';
 end;
 
 function InitializeUninstall: Boolean;

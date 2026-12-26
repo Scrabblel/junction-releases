@@ -74,9 +74,9 @@ function render() {
     <section class="ov-sec" id="ov-friends"><h2>Friends</h2><div class="ov-empty">${st.hasFriends ? 'Loading…'
       : 'Add your Steam account (with its API key) in Junction to see your friends here.'}</div></section>
     <section class="ov-sec ov-note"><h2>Note for this game <small id="ov-saved"></small></h2>
-      <textarea id="ov-note" spellcheck="false" placeholder="Where you left off, a code, what to do next…">${esc(st.note || '')}</textarea>
+      <textarea id="ov-note" spellcheck="false" maxlength="4000"${st.note == null ? ' disabled' : ''} placeholder="${st.note == null ? 'Your notes can’t be read just now. Open this again in a moment.' : 'Where you left off, a code, what to do next…'}">${esc(st.note || '')}</textarea>
     </section>
-    <footer class="ov-foot"><span><kbd>B</kbd> or <kbd>Esc</kbd> back to the game</span><span><kbd>${esc(st.hotkey || 'Alt+J')}</kbd> or the Xbox button opens and closes this</span></footer>`;
+    <footer class="ov-foot"><span><kbd>B</kbd> or <kbd>Esc</kbd> back to the game</span><span>${st.hotkey ? `<kbd>${esc(st.hotkey)}</kbd> or the` : 'The'} Xbox button opens and closes this</span></footer>`;
   drawBattery(st.battery);
   drawRemind();
   update();
@@ -236,10 +236,14 @@ async function act(what, btn) {
 function saveNote() {
   clearTimeout(noteTimer);
   const ta = $('#ov-note');
-  if (!st || !ta || ta.value === (st.note || '')) return;
-  st.note = ta.value;
+  if (!st || !ta || ta.disabled || ta.value === (st.note || '')) return;
+  const me = st, was = st.note, text = ta.value;
+  st.note = text;
   const saved = $('#ov-saved');
-  api()?.save_note(st.game.id, ta.value).then(r => { if (saved) saved.textContent = r?.ok ? 'Saved' : (r?.error || ''); }).catch(() => {});
+  api()?.save_note(st.game.id, text).then(r => {
+    if (!r?.ok && me.note === text) me.note = was;  // not saved: closing the overlay tries again
+    if (saved) saved.textContent = r?.ok ? 'Saved' : (r?.error || '');
+  }).catch(() => { if (me.note === text) me.note = was; });
 }
 
 function back() {

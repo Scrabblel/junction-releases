@@ -19,7 +19,7 @@ import time
 import traceback
 from ctypes import wintypes
 
-from . import config, ending, extras, library, pad, playtime, recap, running
+from . import config, ending, extras, library, pad, page, playtime, recap, running, steam_switch
 from .art import normalize
 
 HOTKEY_NAME = "Alt+J"
@@ -60,6 +60,7 @@ _kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.
 _HWND_TOPMOST = wintypes.HWND(-1)
 _SWP_NOACTIVATE, _SWP_SHOWWINDOW = 0x0010, 0x0040
 _SW_HIDE, _SW_SHOWNOACTIVATE, _SW_RESTORE = 0, 4, 9
+PAGE_WAIT = 3  # seconds the panel's page gets to run what it's asked
 _GWL_EXSTYLE, _WS_EX_TOOLWINDOW, _WS_EX_NOACTIVATE = -20, 0x00000080, 0x08000000
 _QUERY_LIMITED = 0x1000
 
@@ -111,14 +112,14 @@ def game_in_front(games):
         if not g.get("installed"):
             continue
         launch = g.get("launch") if g.get("launcher") == "manual" else None
-        if launch and os.path.normcase(os.path.abspath(launch)) == path:
+        if launch and path in playtime.places(launch):
             best, best_len = g, 10 ** 6
             continue
         folder = g.get("installDir")
         if not folder or not running.watchable(folder):
             continue
-        d = os.path.normcase(os.path.abspath(folder)).rstrip("\\") + "\\"
-        if path.startswith(d) and len(d) > best_len and not any(s in os.path.basename(path) for s in playtime.SKIP_EXES):
+        d = next((p + "\\" for p in playtime.places(folder) if path.startswith(p + "\\")), "")
+        if d and len(d) > best_len and not any(s in os.path.basename(path) for s in playtime.SKIP_EXES):
             best, best_len = g, len(d)
     if not best:
         return None
@@ -224,6 +225,9 @@ class Overlay:
         self._remind = None        # {"at", "minutes", "game"} while a reminder is set
         self._presence = (0, {})   # (when, {steamid: {"state", "playing"}})
         self._page_ready = threading.Event()
+        self._closed_at = 0        # when it last closed (time.monotonic): see _just_closed
+        self._key_taken = False    # another program has Alt+J
+        self._reloads = []         # when the panel's page was loaded again after a crash
 
     # ---------- setting up ----------
 
@@ -250,8 +254,26 @@ class Overlay:
             self._on_ui(lambda: self._ending.attach(form))
             _tool_window(_handle(form))
             self._on_ui(self._make_dim)
+            if self._page_ready.wait(60):
+                self._on_ui(self._watch_page)
         except Exception:  # noqa: BLE001 - the overlay opens without the dark layer
             traceback.print_exc()
+
+    def _watch_page(self):
+        """The panel's page crashed: close the overlay (it can't be drawn) and load the page again for the next time."""
+        core = self._window.native.browser.webview.CoreWebView2
+
+        def failed(_sender, args):
+            if str(args.ProcessFailedKind) != "RenderProcessExited":  # the main window's page watches the rest
+                return
+            self._page_ready.clear()
+            now = time.time()
+            self._reloads = [t for t in self._reloads if now - t < 600] + [now]
+            logging.getLogger("junction").error("The overlay's page crashed")
+            threading.Thread(target=self.close, daemon=True).start()
+            if len(self._reloads) <= 3:
+                core.Reload()
+        core.ProcessFailed += failed
 
     def _on_ui(self, fn):
         from System import Action
@@ -292,7 +314,8 @@ class Overlay:
 
         def register(on):
             _user.UnregisterHotKey(None, 1)
-            if on and not _user.RegisterHotKey(None, 1, _MOD_ALT | _MOD_NOREPEAT, _VK_J):
+            self._key_taken = bool(on and not _user.RegisterHotKey(None, 1, _MOD_ALT | _MOD_NOREPEAT, _VK_J))
+            if self._key_taken:
                 logging.getLogger("junction").info("Another program already uses %s: the overlay opens with the "
                                                    "Xbox button only", HOTKEY_NAME)
         register(self._enabled())
@@ -331,14 +354,17 @@ class Overlay:
                 self._toast_until = 0
                 _user.ShowWindow(_handle(self._window.native), _SW_HIDE)
             try:
+                # The page first: when it doesn't answer, nothing may be left over the game.
+                if not self._js(f"overlayOpen({json.dumps(self._state(ctx))})", PAGE_WAIT):
+                    raise RuntimeError("the overlay's page doesn't answer")
                 self._place(ctx["hwnd"])
-                self._js(f"overlayOpen({json.dumps(self._state(ctx))})")
                 self._window.show()
                 to_front(_handle(self._window.native))
                 self._js("overlayShown()")
             except Exception:  # noqa: BLE001
                 traceback.print_exc()
                 self._open = False
+                self._hide_windows()
                 return False
         threading.Thread(target=self._watch_front, args=(ctx,), daemon=True).start()
         return True
@@ -347,7 +373,7 @@ class Overlay:
         """The panel down the left of the game's screen, the dark layer over the whole screen."""
         x, y, w, h = _monitor(game_hwnd)
         panel = _handle(self._window.native)
-        width = self._panel_width(w)
+        width = self._panel_width(w, h)
         if self._dim is not None:
             dim = _handle(self._dim)
 
@@ -359,11 +385,12 @@ class Overlay:
         _tool_window(panel)
         _user.SetWindowPos(panel, _HWND_TOPMOST, x, y, width, h, _SWP_NOACTIVATE)
 
-    def _panel_width(self, screen_w):
+    def _panel_width(self, screen_w, screen_h):
         """In screen pixels: PANEL_WIDTH page pixels, drawn larger on a big screen (as Big screen does)."""
         scale = _scale()
-        across = screen_w / scale  # the screen's width in page pixels
-        zoom = max(1.0, min(2.0, round(across / 1920 * 20) / 20)) if across > 2560 else 1.0  # a 4K TV, not a 1440p monitor
+        across, down = screen_w / scale, screen_h / scale  # the screen in page pixels
+        fits = min(across / 1920, down / 1080)
+        zoom = max(1.0, min(2.0, round(fits * 20) / 20)) if across > 2560 and down > 1440 else 1.0  # a 4K TV, not a 1440p or an ultrawide monitor
         self._zoom(zoom)
         return int(PANEL_WIDTH * scale * zoom)
 
@@ -387,6 +414,9 @@ class Overlay:
         away = 0
         while self._open and self._ctx is ctx:
             time.sleep(0.25)
+            if not _user.IsWindow(ctx["hwnd"]):  # the game is gone (it closed, or crashed)
+                self.close(back_to_game=False)
+                return
             away = 0 if _user.GetForegroundWindow() in mine else away + 1
             if away >= 2:  # half a second: not a moment between our own two windows
                 self.close(back_to_game=False)
@@ -397,13 +427,15 @@ class Overlay:
         with self._lock:
             if not self._open:
                 return {"ok": True}
-            self._open = False
+            self._open, self._closed_at = False, time.monotonic()
             ctx = self._ctx
             try:
-                self._js("overlayClosing()")
+                if self._page_ready.is_set():
+                    self._js("overlayClosing()", PAGE_WAIT)
             except Exception:  # noqa: BLE001
                 pass
             self._hide_windows()
+            self._closed_at = time.monotonic()
         if back_to_game and ctx and _user.IsWindow(ctx["hwnd"]):
             if _user.IsIconic(ctx["hwnd"]):
                 _user.ShowWindow(ctx["hwnd"], _SW_RESTORE)
@@ -429,23 +461,25 @@ class Overlay:
         """Controller presses go to the panel while it's open."""
         return self._open
 
-    def _js(self, code):
-        if self._window:
-            return self._window.evaluate_js(code)
-        return None
+    def _just_closed(self):
+        """The panel closed a moment ago: a press right after B was meant for it, not for Junction's page behind the game."""
+        return time.monotonic() - self._closed_at < 0.4
+
+    def _js(self, code, wait=None):
+        return page.run(self._window, code, wait)
 
     # ---------- what the panel shows ----------
 
     def _state(self, ctx):
         g = ctx["game"]
-        notes = self._notes()
-        note = max((notes[i] for i in self._copies(g["id"]) if notes.get(i)), key=lambda n: n.get("at") or 0, default={}).get("text", "")
+        notes = self._notes()  # None: they can't be read just now
+        note = None if notes is None else max((notes[i] for i in self._copies(g["id"]) if notes.get(i)), key=lambda n: n.get("at") or 0, default={}).get("text", "")
         return {
             "game": {"id": g["id"], "name": g.get("name"), "launcher": g.get("launcher"), "art": g.get("art") or {},
                      "minutes": g.get("playtimeMinutes") or 0, "steamAppId": g.get("steamAppId"),
                      "hasAchievements": bool(g.get("achievements"))},
             "since": ctx["since"], "note": note,
-            "remind": self._remind_view(), "battery": pad.batteries(), "hotkey": HOTKEY_NAME,
+            "remind": self._remind_view(), "battery": pad.batteries(), "hotkey": "" if self._key_taken else HOTKEY_NAME,
             "hasFriends": bool((self._api._lib or {}).get("friends")),
         }
 
@@ -489,9 +523,17 @@ class Overlay:
         if hit and time.time() - hit[0] > ACH_FRESH:
             self._api._ach.pop(src, None)  # you may have unlocked some since: ask again
         data = self._api.get_achievements(src)
+        if (data or {}).get("noAnswer"):  # not now: what it knew before, if anything
+            if not hit or not hit[1]:
+                return None
+            self._api._ach.setdefault(src, hit)
+            data = hit[1]
         if not data or not data.get("list"):
             return {"none": True}
-        whose = max((data.get("who") or {}).values(), key=lambda at: sum(1 for t in at if t), default=None)
+        # Whoever is playing: on Steam the account that's signed in, else the one with the most.
+        who = data.get("who") or {}
+        whose = who.get(str(steam_switch.signed_in_steamid())) if g.get("launcher") == "steam" else None
+        whose = whose or max(who.values(), key=lambda at: sum(1 for t in at if t), default=None)
         items = []
         for i, (name, desc, hidden, pct, _sheet, _slot, icon, gray) in enumerate(data["list"]):
             at = (whose[i] if whose and i < len(whose) else 0) or 0
@@ -544,7 +586,7 @@ class Overlay:
 
     def _notes(self):
         data = config.read_page_file("notes")
-        return data if isinstance(data, dict) else {}
+        return None if isinstance(data, config.Unread) else data if isinstance(data, dict) else {}
 
     def _copies(self, game_id):
         """The ids of this game on every launcher you have it on (the page shows those as one game, with one note)."""
@@ -581,7 +623,12 @@ class Overlay:
         exe = g.get("launch") if g.get("launcher") == "manual" else None
         self.close(back_to_game=False)
         how = self._api._running.stop(g["id"]) or running.close(g.get("installDir"), exe)
-        return {"ok": True, "how": how} if how else {"error": "The game isn't running anymore."}
+        if how:
+            return {"ok": True, "how": how}
+        # The panel is gone by now, so this shows as a card.
+        threading.Thread(target=self._toast, daemon=True, args=(
+            "Close game", f"Junction couldn't find {g.get('name') or 'the game'} running, so there was nothing to close.")).start()
+        return {"error": "The game isn't running anymore."}
 
     def remind(self, minutes):
         """A reminder in this many minutes (0: none). It shows as a small card over the game."""
@@ -636,10 +683,11 @@ class Overlay:
             self._zoom(1.0)
             tw, th = int(TOAST[0] * scale), int(TOAST[1] * scale)
             margin = int(24 * scale)
-            self._js(f"overlayToast({json.dumps(title)}, {json.dumps(text)})")
+            if not self._js(f"overlayToast({json.dumps(title)}, {json.dumps(text)})", PAGE_WAIT):
+                return
             _tool_window(panel, no_activate=True)
-            _user.SetWindowPos(panel, _HWND_TOPMOST, x + w - tw - margin, y + margin, tw, th,
-                               _SWP_NOACTIVATE | _SWP_SHOWWINDOW)
+            _user.SetWindowPos(panel, _HWND_TOPMOST, x + w - tw - margin, y + margin, tw, th, _SWP_NOACTIVATE)
+            _user.ShowWindow(panel, _SW_SHOWNOACTIVATE)  # (shown by SetWindowPos, WebView2 doesn't know and draws nothing)
             until = self._toast_until = time.time() + TOAST_FOR
         time.sleep(TOAST_FOR)
         with self._lock:

@@ -45,23 +45,27 @@ const whenLower = ts => ts && (/^(Today|Yesterday)$/.test(when(ts)) ? when(ts).t
 function when(ts) {
   if (!ts) return null;
   const d = new Date(ts * 1000), now = new Date();
-  const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);  // a day the clocks change isn't 24 hours
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
   if (days < 7) return `${days} days ago`;
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }
 function releasedLabel(s) {
-  if (!s) return null;
+  if (!s || isNaN(new Date(s))) return null;  // "soon" isn't a date
   return new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: /^\d{4}-\d{2}-\d{2}$/.test(s) ? 'UTC' : undefined });
 }
 
 // ---------- one entry per game, however many launchers it's on ----------
 // lib.games holds one "copy" per launcher. A game you own on Epic and Ubisoft is two copies and one title.
 // Copies join up when they share a Steam app id, or else the same name minus edition words.
-const normTitle = s => String(s).toLowerCase().replace(/[™®©’']/g, '')
-  .replace(/\b(game of the year|goty|definitive|complete|deluxe|ultimate|standard|gold|anniversary(?= edition))\b|\bedition\b/g, '')
-  .replace(/[^a-z0-9]+/g, ' ').trim();
+// A name in another script (原神, Мор) keeps its own letters; one that's only edition words stays as it is.
+const normTitle = s => {
+  const name = String(s).toLowerCase(), other = /(?!\p{Script=Latin})\p{L}/u.test(name);
+  return name.replace(/[™®©’']/g, '')
+    .replace(/\b(game of the year|goty|definitive|complete|deluxe|ultimate|standard|gold|anniversary(?= edition))\b|\bedition\b/g, '')
+    .replace(other ? /[^\p{L}\p{N}]+/gu : /[^a-z0-9]+/g, ' ').trim() || name.trim();
+};
 let titles = [];
 let titleOf = new Map();  // copy id -> title
 const launcherRank = c => { const i = prefs.launcherOrder.indexOf(c.launcher); return i < 0 ? 99 : i; };

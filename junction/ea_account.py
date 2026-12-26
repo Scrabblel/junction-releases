@@ -15,6 +15,7 @@ import json
 import logging
 import re
 import secrets
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -22,7 +23,10 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from . import config, pcsign, signins
-from .art import normalize
+from .art import both_ways, title_key
+
+_lock = threading.Lock()  # one refresh of the sign-in at a time: each can make the previous one's token useless
+_ask_again = False        # Rescan was pressed: ask for your games again, however recent the list is
 
 log = logging.getLogger("junction")
 
@@ -201,6 +205,11 @@ def sign_in(open_window):
 
 def _access():
     """An access token from the saved sign-in. Raises SignInError (and marks it) when the sign-in has run out."""
+    with _lock:
+        return _new_access()
+
+
+def _new_access():
     saved = signins.get("ea")
     if not saved or saved.get("expired"):
         raise SignInError("Not signed in to EA.")
@@ -274,12 +283,21 @@ def _full_games(items, offers):
     return list(games.values())
 
 
+def ask_again():
+    """The next owned_games() asks EA, however recent its list is (the person pressed Rescan)."""
+    global _ask_again
+    _ask_again = True
+
+
 def owned_games(max_age=LIBRARY_AGE):
     """Your EA games, installed or not, as _full_games gives them; [] when not signed in. Asked once an hour at most.
     When EA doesn't answer, or the sign-in has run out, the last list stays."""
+    global _ask_again
     saved = signins.get("ea")
     if not saved:
         return []
+    if _ask_again:
+        _ask_again, max_age = False, 0
     who = saved.get("name")
     kept = config.read_cache(LIBRARY_FILE) or {}
     if kept.get("who") != who:
@@ -315,7 +333,7 @@ def _names(item):
 
 
 def playtime():
-    """{normalized game name: (minutes played, last played unix time)} as the EA app counts it; {} when not signed in.
+    """{title_key of the game's name: (minutes played, last played unix time)} as the EA app counts it; {} when not signed in.
     EA's games are matched by name, since Junction knows the installed ones by their uninstall entry."""
     if not signins.get("ea"):
         return {}
@@ -335,12 +353,12 @@ def playtime():
             if not seconds:
                 continue
             for n in names.get(r.get("gameSlug"), ()):
-                out[normalize(n)] = (round(seconds / 60), _when(r.get("lastSessionEndDate")))
-    return out
+                out[title_key(n)] = (round(seconds / 60), _when(r.get("lastSessionEndDate")))
+    return both_ways(out, {title_key(n) for ns in names.values() for n in ns})
 
 
 def _achievements(names):
-    """{normalized game name: [(name, description, hidden, unlock unix time or 0)], or None when EA didn't answer for
+    """{title_key of the game's name: [(name, description, hidden, unlock unix time or 0)], or None when EA didn't answer for
     that game} for these games; games without achievements are left out. {} when not signed in."""
     if not signins.get("ea"):
         return {}
@@ -348,7 +366,8 @@ def _achievements(names):
     psd = ((_query(token, "query{me{player{psd}}}").get("me") or {}).get("player") or {}).get("psd")
     if not psd:
         raise ValueError("EA didn't say who you are.")
-    offers = {normalize(n): it["originOfferId"] for it in _owned(token) if it.get("originOfferId") for n in _names(it)}
+    offers = {title_key(n): it["originOfferId"] for it in _owned(token) if it.get("originOfferId") for n in _names(it)}
+    offers = both_ways(offers, set(offers))
 
     def one(name):
         try:
@@ -363,7 +382,7 @@ def _achievements(names):
 
 
 def achievement_counts(names):
-    """{normalized game name: [unlocked, total], or None when EA didn't answer for that game}, like _achievements."""
+    """{title_key of the game's name: [unlocked, total], or None when EA didn't answer for that game}, like _achievements."""
     return {n: v and [sum(1 for *_, at in v if at), len(v)] for n, v in _achievements(names).items()}
 
 

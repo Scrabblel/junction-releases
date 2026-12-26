@@ -24,14 +24,16 @@ function toggleHide(t) {
   const hide = !isHidden(t);
   for (const id of idsOf(t)) { toggle('hidden', id, false); toggle('shown', id, false); }
   for (const id of keepIds(t)) { if (hide) toggle('hidden', id, true); else if (t.hiddenByDefault) toggle('shown', id, true); }
-  savePrefs(); render();
-  toast(hide ? `${t.name} is hidden. Find it again under "Show hidden".` : `${t.name} is back in your library.`, t.launcher);
+  savePrefs(); redrawInPlace();
+  toast(hide ? `${t.name} is hidden. Find it again in the Library, ${hiddenWhere()}.` : `${t.name} is back in your library.`, t.launcher);
 }
+// Where hidden games are: Classic has a filter for them above its list, the others under More.
+const hiddenWhere = () => (prefs.layout === 'classic' ? 'under Hidden' : 'under More › Show hidden games');
 function toggleCollection(t, col) {
   const add = !inCollection(t, col);
   col.ids = col.ids.filter(id => !idsOf(t).includes(id));
   if (add) col.ids.push(...keepIds(t));
-  savePrefs(); render();
+  savePrefs(); redrawInPlace();
   toast(add ? `Added ${t.name} to ${col.name}.` : `Removed ${t.name} from ${col.name}.`);
 }
 // Closing a menu or dialog puts the selection back on what was selected before it opened.

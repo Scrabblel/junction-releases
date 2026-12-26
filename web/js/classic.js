@@ -1,9 +1,20 @@
 // ---------- Classic layout: every game in a list on the left, the chosen one on the right ----------
 const CL_FILTERS = { all: 'All', installed: 'Installed', favs: 'Favourites' };
+// Hidden games have a filter of their own, which is there when there are any.
+const clFilters = () => (titles.some(isHidden) ? { ...CL_FILTERS, hidden: 'Hidden' } : CL_FILTERS);
+const clFilter = () => (clFilters()[state.clFilter] ? state.clFilter : 'all');
 function classicList() {
-  const q = (state.clQuery || '').trim().toLowerCase(), f = state.clFilter || 'all';
-  return titles.filter(t => !isHidden(t) && (f !== 'installed' || isInstalled(t)) && (f !== 'favs' || isFav(t))
+  const q = (state.clQuery || '').trim().toLowerCase(), f = clFilter(), col = state.collection && findCollection(state.collection);
+  return titles.filter(t => isHidden(t) === (f === 'hidden') && (f !== 'installed' || isInstalled(t)) && (f !== 'favs' || isFav(t))
+    && (!state.genre || t.tags.includes(state.genre)) && (!col || inCollection(t, col))
     && (!q || t.name.toLowerCase().includes(q)));
+}
+// Under those: the genre you clicked on a game's page, and your collections.
+function classicPicks() {
+  const cols = shownCollections();
+  return (state.genre ? `<button class="line-chip active-chip" data-cl-genre-off aria-label="Remove filter ${esc(state.genre)}">${esc(state.genre)} <span aria-hidden="true">×</span></button>` : '')
+    + (cols.length ? popPick('clcol', state.collection ? esc(state.collection) : 'Collections', [['', 'Every game'], ...cols.map(c => [c.name, esc(c.name), titles.filter(t => !isHidden(t) && inCollection(t, c)).length])],
+      state.collection || '', { on: !!state.collection }) : '');
 }
 // Home shows the game you played last; Library the one you chose (or that one again).
 function classicDefault() {
@@ -13,7 +24,7 @@ function classicDefault() {
 function classicGame() {
   if (state.view.name === 'game') return findGame(state.view.id);
   const picked = state.view.name === 'library' && state.clSel && findGame(state.clSel);
-  return picked && (!isHidden(picked) || state.showHidden) ? picked : classicDefault();
+  return picked && (!isHidden(picked) || clFilter() === 'hidden') ? picked : classicDefault();
 }
 const clLogos = t => [...new Set([...t.copies].sort((a, b) => isInstalled(b) - isInstalled(a)).map(c => c.launcher))].slice(0, 3)
   .map(l => `<span title="${esc(lib.launchers[l] || l)}">${launcherIcon(l)}</span>`).join('');
@@ -21,11 +32,14 @@ function classicRows(sel) {
   const games = classicList();
   const row = t => `<button class="cl-row${isInstalled(t) ? '' : ' off'}" data-cl-pick="${esc(t.id)}"${t.id === sel?.id ? ' aria-current="true"' : ''}>
       <span class="nm">${esc(t.name)}</span>${t.playtimeMinutes ? `<span class="h">${esc(hours(t.playtimeMinutes))}</span>` : ''}<span class="lg">${clLogos(t)}</span></button>`;
+  const picked = state.genre || state.collection || clFilter() === 'hidden';
   if (!games.length) return `<p class="cl-empty">${state.clQuery ? 'No games match that name.'
+    : state.collection && !state.genre && clFilter() === 'all' ? `Nothing in “${esc(state.collection)}” yet. Right-click a game to add it.`
+    : picked ? 'No games match these filters.'
     : state.clFilter === 'favs' ? 'No favourites yet. Press ☆ on a game to add it here.'
     : state.clFilter === 'installed' ? 'No installed games.' : 'No games here yet.'}</p>`;
   // Searching or filtering shows one list; otherwise your last few games come first.
-  if ((state.clQuery || '').trim()) return `<p class="cl-label">${games.length} found</p>${sorted(games, 'name').map(row).join('')}`;
+  if ((state.clQuery || '').trim() || picked) return `<p class="cl-label">${games.length} found</p>${sorted(games, 'name').map(row).join('')}`;
   const recent = games.filter(t => t.lastPlayed).sort((a, b) => b.lastPlayed - a.lastPlayed).slice(0, 5);
   const rest = sorted(games.filter(t => !recent.includes(t)), 'name');
   return `${recent.length ? `<p class="cl-label">Recent</p>${recent.map(row).join('')}<p class="cl-label">A to Z</p>` : ''}${rest.map(row).join('')}`;
@@ -44,7 +58,7 @@ function renderClassic() {
       <div class="backdrop" id="backdrop" aria-hidden="true"><div class="shade"></div></div>
       ${home ? '' : `<aside class="cl-side" aria-label="Your games">
         <label class="cl-search">${ICON.search}<input id="cl-q" type="search" placeholder="Search ${titles.filter(x => !isHidden(x)).length} games" value="${esc(state.clQuery || '')}" autocomplete="off"></label>
-        <div class="cl-chips">${Object.entries(CL_FILTERS).map(([k, n]) => `<button data-cl-filter="${k}" aria-pressed="${(state.clFilter || 'all') === k}">${n}</button>`).join('')}</div>
+        <div class="cl-filters"><div class="cl-chips">${Object.entries(clFilters()).map(([k, n]) => `<button data-cl-filter="${k}" aria-pressed="${clFilter() === k}">${n}</button>`).join('')}</div>${classicPicks()}</div>
         <div class="cl-list" id="cl-list">${classicRows(t)}</div>
       </aside>`}
       ${home ? classicHomeHtml() : `<section class="cl-page" id="cl-page">${!t ? `<p class="empty">Junction hasn't found any games yet.</p>` : `
@@ -224,7 +238,8 @@ function refreshClassicList() {
   if (!box) return;
   box.innerHTML = classicRows(classicGame());
   box.scrollTop = 0;
-  document.querySelectorAll('[data-cl-filter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.clFilter === (state.clFilter || 'all')));
+  document.querySelectorAll('[data-cl-filter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.clFilter === clFilter()));
+  markPicked();
 }
 const mediaAsked = new Set(), mediaGot = new Set(), mediaFailed = new Set();
 // Nothing came: the tab says so instead of "Loading".
@@ -238,8 +253,7 @@ async function fillMedia(t) {
     if (state.gameTab === 'media' && shownGame()?.id === t.id) redrawEmptyMedia(t);
     return;
   }
-  const copy = t.copies.find(c => c.steamAppId === t.steamAppId) || t.copies[0];
-  copy.media = m;
+  mediaKept.set(String(t.steamAppId), { ...m, screenshots: m.screenshots || [] });
   if (shownGame()?.id !== t.id) return;
   if (state.gameTab === 'media') redrawHoldingPlace();
   else overviewNews('shots');
@@ -284,7 +298,7 @@ function chooseOption(i) {
   const { title, options } = state.pendingOptions || {};
   const o = options && options[i];
   if (!o) return;
-  if ($('#remember-choice')?.checked) { prefs.playWith[title.id] = o.key; savePrefs(); }
+  if ($('#remember-choice')?.checked) { forgetChoice(title); prefs.playWith[`title:${title.key}`] = o.key; savePrefs(); }
   $('#layer').innerHTML = '';
   state.pendingOptions = null;
   if (shownGame()) redrawShown();

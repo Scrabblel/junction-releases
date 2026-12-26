@@ -15,6 +15,7 @@ import copy
 import ctypes
 import http.client
 import json
+import logging
 import os
 import re
 import sys
@@ -67,6 +68,16 @@ def replace_file(tmp, path, tries=10):
             if i == tries - 1:
                 raise
             time.sleep(0.1)
+
+
+def save_file(path, data):
+    """Write a whole file in one step: `data` (text or bytes) next to it first, on the disk for real, then in its place.
+    Without that wait a power cut right after could leave the new name with nothing in it."""
+    with open(path + ".tmp", "wb") as f:
+        f.write(data.encode("utf-8") if isinstance(data, str) else data)
+        f.flush()
+        os.fsync(f.fileno())
+    replace_file(path + ".tmp", path)
 
 
 class Unread(dict):
@@ -158,10 +169,7 @@ def save_settings(settings):
             for d, k in _key_fields(settings):
                 if not d[k].startswith(PROTECTED):
                     d[k] = PROTECTED + base64.b64encode(protect(d[k].encode("utf-8"))).decode("ascii")
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(settings, f, ensure_ascii=False, indent=2)
-        replace_file(tmp, path)
+        save_file(path, json.dumps(settings, ensure_ascii=False, indent=2))
 
 
 def protect_saved_keys():
@@ -210,9 +218,7 @@ def write_page_file(name, data):
     path = page_file(name)
     with _page_lock:
         os.makedirs(SETTINGS_DIR, exist_ok=True)
-        with open(path + ".tmp", "w", encoding="utf-8") as f:
-            f.write(text)
-        replace_file(path + ".tmp", path)
+        save_file(path, text)
 
 
 _cache_lock = threading.RLock()
@@ -228,12 +234,23 @@ def read_cache(name, default=None):
 
 
 def write_cache(name, data):
-    os.makedirs(CACHE_DIR, exist_ok=True)
+    """Keep something for next time. A cache that can't be saved (a full disk) is only slower next time, so it's logged
+    and whoever asked goes on. False then."""
     path = os.path.join(CACHE_DIR, name)
     with _cache_lock:
-        with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-        replace_file(path + ".tmp", path)
+        try:
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+            replace_file(path + ".tmp", path)
+            return True
+        except OSError as e:
+            logging.getLogger("junction").warning("Couldn't save %s: %s", name, e)
+            try:
+                os.remove(path + ".tmp")
+            except OSError:
+                pass
+            return False
 
 
 def cache_age(name):
