@@ -266,16 +266,18 @@ def _list_times(headers, spaces):
 
 def _match_spaces(names, owned):
     """{space id: [product ids]} for the games in `names` ({product id: name}) found by name in `owned`:
-    the same name first, else the one owned game whose name contains it (or the other way around)."""
+    the same name first, else the one owned game whose name contains it (or the other way around) and that isn't
+    another of these games by its own name. A remaster and its original are two games (art.title_key)."""
     by_name = {}
     for name, space, pc in sorted(owned, key=lambda o: not o[2]):  # the PC game first, if a name is there twice
-        by_name.setdefault(art.normalize(name), space)
-    spaces = {}
+        by_name.setdefault(art.title_key(name), space)
+    spaces, taken = {}, {art.title_key(name) for name in names.values()}
+    plain = lambda key: key.removesuffix(" (remade)")  # noqa: E731
     for pid, name in names.items():
-        n = art.normalize(name)
-        space = by_name.get(n)
+        n = plain(art.title_key(name))
+        space = by_name.get(art.title_key(name))
         if not space and n:
-            near = {s for o, s in by_name.items() if o and (n in o or o in n)}
+            near = {s for o, s in by_name.items() if plain(o) and o not in taken and (n in plain(o) or plain(o) in n)}
             space = near.pop() if len(near) == 1 else None
         if space:
             spaces.setdefault(space, []).append(pid)

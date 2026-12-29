@@ -182,7 +182,10 @@ def _graphql(query, variables, token=None):
     with urllib.request.urlopen(req, timeout=20) as r:
         answer = json.load(r)
     data = answer.get("data") or {}
-    if answer.get("errors") and not any(data.values()):  # not an answer, so not "no achievements" either
+    found = data.values()
+    if token:  # about you: an error with an empty record in it isn't "nothing unlocked"
+        found = [r for v in found if isinstance(v, dict) for r in v.values()]
+    if answer.get("errors") and not any(found):  # not an answer, so not "no achievements" either
         raise ValueError(f"Epic: {(answer['errors'][0] or {}).get('message')}")
     return data
 
@@ -226,7 +229,8 @@ def achievement_counts(namespaces):
     def one(ns):
         try:
             if time.time() - (totals.get(ns) or [0, 0])[1] > TOTALS_TTL:
-                totals[ns] = [len(_schema(ns)), time.time()]
+                # (A game doesn't lose its achievements: nothing now is Epic not having them at hand.)
+                totals[ns] = [len(_schema(ns)) or (totals.get(ns) or [0])[0], time.time()]
             if not totals[ns][0]:
                 return ns, False
             return ns, [len(_unlocked(token, account, ns)), totals[ns][0]]

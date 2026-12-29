@@ -288,6 +288,16 @@ async function askDlc(appid, then) {
   dlcLists.set(String(appid), sorted.map(g => g.id));
   if (found.length) then();
 }
+// That star as it is now, wherever the DLC is on the page.
+function drawDlcWish(sg) {
+  const on = isWished(sg.id);
+  for (const btn of document.querySelectorAll(`#main [data-wish-dlc="${CSS.escape(sg.id)}"]`)) {
+    btn.setAttribute('aria-pressed', on);
+    btn.setAttribute('aria-label', `${on ? 'Remove from wishlist' : 'Add to wishlist'}: ${sg.title}`);
+    btn.title = on ? 'On your wishlist' : 'Add to wishlist';
+    btn.innerHTML = on ? ICON.star : ICON.starLine;
+  }
+}
 // The star next to a DLC (the wishlist lives with the Store's prices, which may not have loaded yet on a game page).
 async function wishDlc(btn) {
   const id = btn.dataset.wishDlc;
@@ -297,10 +307,7 @@ async function wishDlc(btn) {
   store.games[id] ||= sg;
   setWished(id, !isWished(id));
   const on = isWished(id);
-  btn.setAttribute('aria-pressed', on);
-  btn.setAttribute('aria-label', `${on ? 'Remove from wishlist' : 'Add to wishlist'}: ${sg.title}`);
-  btn.title = on ? 'On your wishlist' : 'Add to wishlist';
-  btn.innerHTML = on ? ICON.star : ICON.starLine;
+  drawDlcWish(sg);
   if (on) popStar(btn);
   toast(on ? `Added ${sg.title} to your wishlist.` : `Removed ${sg.title} from your wishlist.`);
 }

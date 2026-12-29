@@ -244,7 +244,10 @@ def _when(text):
 
 def _owned(token):
     """Your EA games, as EA lists them."""
-    return (((_query(token, OWNED_QUERY).get("me") or {}).get("ownedGameProducts") or {}).get("items")) or []
+    items = ((_query(token, OWNED_QUERY).get("me") or {}).get("ownedGameProducts") or {}).get("items")
+    if items is None:  # no answer, which isn't "no games"
+        raise ValueError("EA didn't say which games you have.")
+    return items
 
 
 def _picture(art, size):

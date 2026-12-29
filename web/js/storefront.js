@@ -299,7 +299,7 @@ function showFeature(i) {
   state.sfFeat = (i + featured.length) % featured.length;
   const a = document.activeElement, had = a?.closest('#sf-feat') === box;
   const keep = !had ? null : a.matches('.prev') ? '.prev' : a.matches('.next') ? '.next' : a.matches('.cl-dots button') ? '.cl-dots [aria-current]' : '.cl-feat-art';
-  queueTrailer(null);
+  if (!queueTrailer.stage || box.contains(queueTrailer.stage)) queueTrailer(null);  // not one in a row you're on
   box.innerHTML = featHtml();
   if (keep) box.querySelector(keep)?.focus({ preventScroll: true });
   sharpenFeature();
@@ -394,7 +394,10 @@ function setInterested(sg, yes, el) {
 function wishToggle(sg, el) {
   const on = !isWished(sg.id);
   setWished(sg.id, on);
-  if (state.view.name === 'price') renderPrice(store.games[state.view.id]);
+  drawDlcWish(sg);
+  if (state.view.name === 'price') {
+    if (state.view.id === sg.id) renderPrice(sg);  // (another game on the page, like a similar one: nothing else changes)
+  }
   else if (state.view.name === 'store' && (on || !el?.closest('.store-front .tile'))) showFeature(state.sfFeat || 0);
   else if (state.view.name === 'store') redrawKeepingPlace(el);  // off your wishlist: out of its row
   else if (['wishlist', 'browse'].includes(state.view.name)) redrawWhenFree($('#main').scrollTop);
@@ -403,8 +406,9 @@ function wishToggle(sg, el) {
 function storeMenu(sg, x, y, el) {
   const mine = libraryTitleFor(sg), no = turnedDown().has(sg.id), genre = (sg.tags || []).find(t => KINDS.has(t));
   popMenu(sg.title, [
-    ['Compare prices', () => go(state.view.name === 'price' ? { name: 'price', id: sg.id, from: 'price', up: { ...state.view } }
-      : { name: 'price', id: sg.id, from: state.view.name === 'browse' ? 'browse' : sectionOf(state.view) }), 'strong'],
+    ['Compare prices', () => (state.view.name === 'price' ? go({ name: 'price', id: sg.id, from: 'price', up: { ...state.view } })
+      : ['store', 'wishlist', 'browse'].includes(state.view.name) ? go({ name: 'price', id: sg.id, from: state.view.name })
+        : openPriceOf(sg.id)), 'strong'],
     ...(mine ? [['In your library', () => open(mine.id)]] : ownsOf(sg).length ? [] : [[isWished(sg.id) ? 'Remove from wishlist' : 'Add to wishlist', () => wishToggle(sg, el)]]),
     ...(genre ? [[`More ${kindName(genre)}`, () => presetBrowse(`genre:${genre}`)]] : []),
     ...(ownsOf(sg).length || sg.dlc ? [] : [[no ? 'Recommend this again' : 'Not interested', () => setInterested(sg, no, el)]]),

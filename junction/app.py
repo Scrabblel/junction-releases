@@ -72,7 +72,7 @@ def _merge_extras(new, old):
         if g.get("achievements") is None and p.get("achievements") is not None \
                 and (g["launcher"] not in SIGN_INS or g["launcher"] in signed_in):
             g["achievements"] = p["achievements"]
-        if g.get("sizeBytes") is None and p.get("sizeBytes") is not None:
+        if g.get("sizeBytes") is None and p.get("sizeBytes") is not None and g.get("installed"):
             g["sizeBytes"] = p["sizeBytes"]
         # (Ubisoft's play time is also on this PC, signed in or not.)
         if (p.get("playtimeFrom") or g["launcher"] in ("gog", "battlenet")) and (
@@ -595,7 +595,8 @@ class Api:
     def set_earlier_playtime(self, game_id, hours):
         """Hours played before Junction counted this game, typed in by the person (0 removes them)."""
         game_id = str(game_id or "")
-        if not (self._game(game_id) or game_id.startswith("manual:")):
+        g = self._game(game_id)
+        if not (g or game_id.startswith("manual:")):
             return {"error": "Junction can't find this game anymore."}
         try:
             hours = float(str(hours).replace(",", ".") or 0)
@@ -604,7 +605,7 @@ class Api:
         if not 0 <= hours <= 100000:
             return {"error": "Type a number of hours between 0 and 100,000."}
         try:
-            playtime.set_earlier(game_id, hours * 60)
+            playtime.set_earlier(game_id, hours * 60, (g or {}).get("alias") or ())
         except OSError:
             return {"error": "Junction couldn't save that. Try again."}
         self._push("library")
@@ -745,9 +746,9 @@ class Api:
                 years = {str(y): {"year": y, "byMonth": h["byMonth"], "steam": h["steam"], "streak": h.get("streak"),
                                   "replay": h.get("replay")} for y, h in got.items()}
                 apps = {y: h["replayApps"] for y, h in got.items() if h.get("replayApps")}
-                kept = self._year_hours = (year, time.time(), years, apps)
+                kept = self._year_hours = (year, time.time(), years, apps, {y: h.get("replayAt") for y, h in got.items()})
             days = (datetime.date.today() - datetime.date(year - 1, 1, 1)).days + 1
-            return dict(recap.recent(games, days=days, replay_months=kept[3]), year=kept[2][str(year)], years=kept[2])
+            return dict(recap.recent(games, days=days, replay_months=kept[3], replay_at=kept[4]), year=kept[2][str(year)], years=kept[2])
         except Exception:  # noqa: BLE001
             traceback.print_exc()
             return None
@@ -1839,7 +1840,12 @@ def _pad_sender(api):
             if api._overlay and api._overlay._just_closed():
                 continue
             to = api._overlay if api._overlay and api._overlay._is_open() else api
-            to._js(f"window.junctionPad && junctionPad({json.dumps(k)})")
+            # Waits until the page has had it, or the queue would always be empty and the presses pile up in the page.
+            # Not for long: it may be gone.
+            try:
+                page.run(to._window, f"window.junctionPad && junctionPad({json.dumps(k)})", wait=3)
+            except Exception:  # noqa: BLE001 - the window may be closing
+                pass
 
     threading.Thread(target=send, daemon=True).start()
 

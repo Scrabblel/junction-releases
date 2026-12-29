@@ -389,8 +389,13 @@ function renderBrowse() {
   if (liveNote() === 'Searching every store…') liveTimer = setTimeout(liveSearch, 450);
 }
 
-function presetBrowse(preset) {
+// Browse without any filter.
+function cleanBrowse() {
   state.browse = { q: '', genres: new Set(), maxPrice: '', onSale: false, sort: 'rank', limit: 60 };
+  state.shops.clear();
+}
+function presetBrowse(preset) {
+  cleanBrowse();
   if (preset === 'sale') { state.browse.onSale = true; }
   if (preset === 'new') { state.browse.sort = 'new'; }
   if (preset.startsWith('under:')) state.browse.maxPrice = preset.slice(6);
@@ -432,7 +437,7 @@ function renderPrice(sg) {
   const deals = sg.deals, best = deals[0];
   const backTo = state.view.from === 'library' ? (findGame(state.view.back)?.name || 'Library')
     : state.view.from === 'price' ? (store.games[state.view.up?.id]?.title || 'Store')
-    : { wishlist: 'Wishlist', browse: 'Browse all', home: 'Home' }[state.view.from] || 'Store';
+    : { wishlist: 'Wishlist', browse: 'Browse all', home: 'Home', stats: 'Stats' }[state.view.from] || 'Store';
   const shots = sg.screenshots || [];
   const mine = ownsOf(sg).length ? libraryTitleFor(sg) : null;
   const fetchHistory = host.inApp && !sg.history;

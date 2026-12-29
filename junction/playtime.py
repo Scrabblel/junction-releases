@@ -200,19 +200,22 @@ def year_months(year):
     return out
 
 
-def set_earlier(game_id, minutes):
+def set_earlier(game_id, minutes, aliases=()):
     """The play time from before Junction counted a game, as the person typed it in (minutes; 0 or None removes it).
-    It's kept apart from Junction's own count ("minutes"), so changing it never touches what Junction timed."""
+    It's kept apart from Junction's own count ("minutes"), so changing it never touches what Junction timed.
+    `aliases`: the game's other ids (see _together); what was typed in under one of those makes way for this."""
     minutes = max(0.0, float(minutes or 0))
     with _lock:
         data = load()
-        e = data.get(game_id)
-        if minutes:
-            data.setdefault(game_id, {"minutes": 0.0, "sessions": 0})["earlier"] = round(minutes, 2)
-        elif e is not None:
+        for i in (game_id, *aliases):
+            e = data.get(i)
+            if not isinstance(e, dict) or (minutes and i == game_id):
+                continue
             e.pop("earlier", None)
             if not e.get("minutes") and not e.get("sessions") and not e.get("lastPlayed") and not e.get("seen") and not e.get("runs"):
-                data.pop(game_id)
+                data.pop(i)
+        if minutes:
+            data.setdefault(game_id, {"minutes": 0.0, "sessions": 0})["earlier"] = round(minutes, 2)
         _save(data)
 
 
@@ -293,10 +296,15 @@ def running_programs():
     return [path for _, path in running_processes()]
 
 
-@functools.lru_cache(maxsize=4096)
 def places(path):
     """A folder or program as Windows may name it for a running one: as it's written, and where a link in it leads
-    (a games folder moved to another drive with a link left behind). Lower case, without a slash at the end."""
+    (a games folder moved to another drive with a link left behind). Lower case, without a slash at the end.
+    Remembered for a few minutes: a folder can be moved while Junction runs."""
+    return _places(path, time.monotonic() // 180)
+
+
+@functools.lru_cache(maxsize=4096)
+def _places(path, _until):
     return tuple({os.path.normcase(p).rstrip("\\") for p in (os.path.abspath(path), os.path.realpath(path))})
 
 

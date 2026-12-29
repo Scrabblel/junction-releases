@@ -277,11 +277,11 @@ def taste_pairs(library):
 
 
 def steam_for_taste(pairs, country):
-    """App ids of popular games of these kinds, a few of each kind in turn."""
+    """(app ids of popular games of these kinds, a few of each kind in turn; whether Steam answered for every kind)."""
     if pairs and not _tag_names:
         _load_tags()
     ids = {name: i for i, name in _tag_names.items()}
-    lists = []
+    lists, whole = [], True
     for pair in pairs:
         tags = [ids[t] for t in pair if t in ids]
         if not tags:
@@ -290,12 +290,13 @@ def steam_for_taste(pairs, country):
             found = _steam_query(country, BY_TREND, {"released_only": True,
                                                      "tagids_must_match": [{"tagids": [str(t)]} for t in tags]})
         except NET_ERRORS:
+            whole = False
             continue
         lists.append([i["appid"] for i in found])
     out = []
     for row in range(50):
         out += [found[row] for found in lists if row < len(found)]
-    return list(dict.fromkeys(out))[:TASTE_MAX]
+    return list(dict.fromkeys(out))[:TASTE_MAX], whole
 
 
 SOON_MAX = 30
@@ -468,10 +469,14 @@ def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600
     log("Finding games like the ones you play, and what's coming")
     yours, soon = [], []
     try:
-        new = [a for a in steam_for_taste(taste, itad.country) if a not in by_appid]
+        popular, whole = steam_for_taste(taste, itad.country)
+        new = [a for a in popular if a not in by_appid]
         found = itad.ids_for_steam(new) if new else {}
         steam_of.update({i: a for a, i in found.items()})
-        yours = [i for i in dict.fromkeys(found[a] for a in new if a in found) if i not in owned]
+        yours = [found[a] for a in new if a in found]
+        if not whole:  # the kinds Steam didn't answer about now: from last time
+            yours += still(before.get("yours"))
+        yours = [i for i in dict.fromkeys(yours) if i not in owned][:TASTE_MAX]
     except (*NET_ERRORS, KeyError, ValueError):
         yours = [i for i in still(before.get("yours")) if i not in owned]
     try:
@@ -489,13 +494,21 @@ def build_store(itad, library_games, accounts, deal_count=150, catalog_count=600
     # Steam app ids for everything, then genres, release dates and reviews from Steam.
     log("Looking up genres, release dates and reviews on Steam")
     apps = itad.steam_for_ids([i for i in browsable if i not in steam_of])
-    details = steam_details({steam_of[i] for i in browsable + soon if i in steam_of} | {a for ids in apps.values() for a in ids})
-    steam_of.update(main_apps(apps, details))
+    was = {i: g for i, g in (before.get("games") or {}).items() if g.get("steamAppId")}
+    try:
+        details = steam_details({steam_of[i] for i in browsable + soon if i in steam_of} | {a for ids in apps.values() for a in ids})
+        steam_of.update(main_apps(apps, details))
+    except (*NET_ERRORS, KeyError):  # as they were; the prices are new all the same
+        details = {g["steamAppId"]: dict(g, name=g["title"], soon=bool(g.get("soon")), isGame=True) for g in was.values()}
+        steam_of.update({**main_apps(apps, details), **{i: was[i]["steamAppId"] for i in apps if i in was}})
     # Steam's top sellers include hardware like the Steam Deck; keep games only.
     top_sellers = [i for i in top_sellers if details.get(steam_of.get(i), {}).get("isGame")]
     soon = [i for i in soon if details.get(steam_of.get(i), {}).get("soon")]
     browsable = list(dict.fromkeys(catalog + front + top_sellers + yours + list(wished)))
-    pictures = steam_art([steam_of[i] for i in browsable + soon if i in steam_of and i not in games])
+    try:
+        pictures = steam_art([steam_of[i] for i in browsable + soon if i in steam_of and i not in games])
+    except (*NET_ERRORS, KeyError):
+        pictures = {g["steamAppId"]: {"header": g.get("image")} for g in was.values()}
     rank = {itad_id: n for n, itad_id in enumerate(catalog, 1)}
     for itad_id in browsable + soon:
         appid = steam_of.get(itad_id)

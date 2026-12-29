@@ -123,9 +123,10 @@ function slidePage(dir) {
   }
 }
 function go(view) {
-  // A Store game opened from a list: Back returns to the same place, with the same game selected.
+  // A Store game opened from a list (or Browse, from the Store's front page): Back returns to the same place, with the
+  // same game selected.
   const was = state.view.name;
-  if (view.name === 'price' && ['store', 'wishlist', 'browse'].includes(was)) {
+  if (view.name === 'price' ? ['store', 'wishlist', 'browse'].includes(was) : view.name === 'browse' && was === 'store') {
     state.scroll[was] = $('#main').scrollTop;
     const a = document.activeElement;  // not in a menu: that one was opened on a game
     state.backFocus[was] = focusKey($('#main').contains(a) ? a : pageFocus?.isConnected ? pageFocus : null);
@@ -173,7 +174,7 @@ function leavePrice() {
       findByKey(state.backFocus[to.name])?.focus({ preventScroll: true });
     });
   }
-  if (state.view.from === 'library') return state.view.back ? open(state.view.back, state.view.gameFrom, undefined, state.view.gameBack) : go({ name: 'library' });
+  if (state.view.from === 'library') return state.view.back ? open(state.view.back, state.view.gameFrom, state.view.gameTab, state.view.gameBack) : go({ name: 'library' });
   if (state.view.from === 'home') return backHome(`[data-price="${CSS.escape(state.view.id)}"]`);  // a suggestion on Classic's Home
   const to = ['wishlist', 'browse'].includes(state.view.from) ? state.view.from : 'store';
   const id = state.view.id;
@@ -219,7 +220,7 @@ function resetLibraryFilters() {
 // the page you were on.
 function openPriceOf(id, from) {
   const v = state.view;
-  if (v.name === 'game') return go({ name: 'price', id, from: 'library', back: v.id, gameFrom: v.from, gameBack: v.back });
+  if (v.name === 'game') return go({ name: 'price', id, from: 'library', back: v.id, gameFrom: v.from, gameBack: v.back, gameTab: state.gameTab });
   const a = document.activeElement;
   state.scroll[v.name] = scroller(v.name).scrollTop;
   state.backFocus[v.name] = focusKey($('#main').contains(a) ? a : pageFocus?.isConnected ? pageFocus : null);

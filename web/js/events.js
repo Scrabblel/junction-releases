@@ -89,7 +89,7 @@ document.addEventListener('click', e => {
   if (t.dataset.price) {
     if (state.view.name === 'home') state.scroll.home = scroller('home').scrollTop;
     // From a game page, Back on the store page returns to that game.
-    if (shownGame()) return openPriceOf(t.dataset.price);
+    if (shownGame() || state.view.name === 'stats') return openPriceOf(t.dataset.price);
     const from = t.dataset.from || (state.view.name === 'browse' ? 'browse' : sectionOf(state.view)), z = zoomSource();
     return go({ name: 'price', id: t.dataset.price, from }).then(() => zoomInto(z));
   }
@@ -263,6 +263,7 @@ document.addEventListener('change', e => {
 let searchTimer;
 document.addEventListener('input', e => {
   if (e.target.id !== 'store-search' && e.target.id !== 'browse-search') return;
+  if (e.target.id === 'store-search') cleanBrowse();  // from the front page: every game, not what Browse was set to before
   state.browse.q = e.target.value;
   liveFailed = null;  // a new search may reach every store again
   state.browse.limit = 60;
@@ -421,6 +422,20 @@ $('#main').addEventListener('touchmove', e => {
   if (h.classList.contains('intro') && dy < -30) { touchY = null; expandIntro(); }
   else if (!h.classList.contains('intro') && dy > 60 && wheelFromTop && $('#main').scrollTop <= 0) { touchY = null; collapseIntro(); }
 }, { passive: true });
+// Tab stays in the menu or dialog that's open, going round: the page behind it can't be seen or used meanwhile.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+  const box = document.getElementById('ctx') || document.querySelector('#layer > :not(.toast)');
+  if (!box) return;
+  const items = [...box.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')]
+    .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length && !el.closest('[inert]'));
+  const i = items.indexOf(document.activeElement);
+  // Somewhere in the middle the browser does it itself; also from something in the box that isn't on the list.
+  if (i < 0 && box.contains(document.activeElement) && items.length) return;
+  if (i >= 0 && (e.shiftKey ? i > 0 : i < items.length - 1)) return;
+  e.preventDefault();
+  items[e.shiftKey ? items.length - 1 : 0]?.focus();
+});
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return $('#pal-q') ? closeLayer() : openPalette(); }
   if ($('#pal-q')) {
@@ -472,7 +487,12 @@ function stepBack() {
   const left = { view: state.view, tab: state.gameTab };
   if (state.view.name === 'game') goBack();
   else if (state.view.name === 'price') leavePrice();
-  else if (state.view.name === 'browse') go({ name: 'store' }).then(() => { $('#main').scrollTop = state.scroll.store || 0; });
+  else if (state.view.name === 'browse') {
+    go({ name: 'store' }).then(() => {
+      $('#main').scrollTop = state.scroll.store || 0;
+      findByKey(state.backFocus.store)?.focus({ preventScroll: true });
+    });
+  }
   else return;
   // Each way back sets a new state.view; going anywhere else replaces it, which ends the way forward.
   forwardTo.push({ ...left, at: state.view });

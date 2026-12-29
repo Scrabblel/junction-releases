@@ -52,7 +52,7 @@ function withWishStubs(s) {
 const storeHits = (q, n) => !store ? [] : Object.values(store.games)
   .filter(sg => sg.title.toLowerCase().includes(q) && !ownsOf(sg).length && bestDeal(sg))
   .sort((a, b) => (a.rank || 9e9) - (b.rank || 9e9)).slice(0, n);
-const ACTIONS = [
+const paletteActions = () => [
   ['Go home', () => goHome()],
   ['Go to Library', () => go({ name: 'library' })],
   ['Go to Store', () => go({ name: 'store' })],
@@ -109,7 +109,7 @@ function paletteResults() {
                    run: () => go({ name: 'price', id: sg.id, from: 'store' }) });
     }
   }
-  for (const [label, run] of ACTIONS.filter(([l]) => !q || l.toLowerCase().includes(q)).slice(0, q ? 4 : 5)) {
+  for (const [label, run] of paletteActions().filter(([l]) => !q || l.toLowerCase().includes(q)).slice(0, q ? 4 : 5)) {
     items.push({ group: 'Actions', label, sub: '', run });
   }
   state.pal = { items, index: 0 };

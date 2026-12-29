@@ -132,10 +132,11 @@ def find_steam_appid(name):
     no_year = lambda n: normalize(re.sub(r"\((19|20)\d\d\)", " ", n or ""))  # noqa: E731
     # Best first: the same name, both or neither a remaster; then a store name that only adds a year ("Oblivion GOTY
     # (2009)", now that the remaster has the plain name); then the same name where Steam calls its only version a
-    # remaster ("The Witcher 3: Wild Hunt - Remastered").
+    # remaster ("The Witcher 3: Wild Hunt - Remastered"). Not the other way around: a remaster Steam doesn't sell isn't
+    # the original it does ("Definitive Edition" is often only an edition, so that may be).
     rules = (lambda i: normalize(i["name"]) == target and remade(i["name"]) == again,
              lambda i: no_year(i["name"]) == target and remade(i["name"]) == again,
-             lambda i: normalize(i["name"]) == target)
+             lambda i: normalize(i["name"]) == target and not re.search(r"\b(remaster(ed)?|remake)\b", name.lower()))
     # Steam's search finds nothing for long edition names, so retry with the plain title.
     for term in dict.fromkeys([name, target]):
         items = _search(term)

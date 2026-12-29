@@ -85,7 +85,8 @@ function clearOfBar(el) {
 // games); right goes over to the game's Play button and left comes back to the game you chose.
 function moveClassic(dir) {
   const seen = el => el.offsetParent !== null && !el.disabled;
-  const side = [$('#cl-q'), ...document.querySelectorAll('.cl-chips button, #cl-list .cl-row')].filter(el => el && seen(el));
+  const filters = [...document.querySelectorAll('.cl-filters button')].filter(el => seen(el) && !el.closest('.pop-panel'));
+  const side = [$('#cl-q'), ...filters, ...document.querySelectorAll('#cl-list .cl-row')].filter(el => el && seen(el));
   const page = [...document.querySelectorAll('#cl-page :is(button, a[href], select, textarea, summary)')].filter(seen);
   const cur = document.activeElement, chosen = $('#cl-list [aria-current]') || $('#cl-list .cl-row');
   const show = el => { if (!el) return; el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
@@ -96,14 +97,24 @@ function moveClassic(dir) {
     return tab.focus();
   };
   if (side.includes(cur)) {
-    const i = side.indexOf(cur), chip = cur.closest('.cl-chips');
-    if (chip && (dir === 'left' || dir === 'right')) return show(nearestIn([...chip.children], cur, dir));
+    const i = side.indexOf(cur), chip = filters.includes(cur);
+    // Sideways through the filter buttons; at the end of their line, right goes to the game as from anywhere here.
+    if (chip && (dir === 'left' || dir === 'right')) {
+      const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+      const next = nearestIn(filters.filter(el => Math.abs(mid(el) - mid(cur)) < 12), cur, dir);
+      if (next || dir === 'left' || cur.closest('.cl-chips')) return show(next);
+    }
     if (dir === 'right') return show($('#cl-page #play, #cl-page #install') || page[0]);
     if (dir === 'left') return;
-    // Past the filter buttons in one step: they're one row on screen.
+    // Through the filter buttons line by line: up from the list goes to the first one of their last line.
     let j = i + (dir === 'down' ? 1 : -1);
-    if (chip) j = dir === 'down' ? side.findIndex(el => el.matches('.cl-row')) : side.indexOf($('#cl-q'));
-    else if (dir === 'up' && side[j]?.closest('.cl-chips')) j = side.indexOf(side.find(el => el.closest('.cl-chips')));
+    if (chip) {
+      const next = nearestIn(filters, cur, dir);
+      j = next ? side.indexOf(next) : dir === 'down' ? side.findIndex(el => el.matches('.cl-row')) : side.indexOf($('#cl-q'));
+    } else if (dir === 'up' && filters.includes(side[j])) {
+      const y = side[j].getBoundingClientRect();
+      j = side.indexOf(filters.find(el => el.getBoundingClientRect().bottom > y.top + 4));
+    }
     if (j < 0) return dir === 'up' ? toBar(cur) : undefined;
     return show(side[j]);
   }

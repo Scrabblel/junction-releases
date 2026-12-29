@@ -58,16 +58,28 @@ NOT_ON_STEAM_FOR = 30 * 86400  # seconds before a game Steam didn't have is look
 def _steam_appids(games, progress):
     """Find the Steam app id of games from other launchers, for art and genres. Lookups are cached."""
     known = config.read_cache("appids.json", {})
-    if known.get("_v") != 2:  # before 1.0.1 a remaster could match the original: look edition names up again
+    version = known.get("_v")
+    if known.get("_v") not in (2, 3):  # before 1.0.1 a remaster could match the original: look edition names up again
         known = {n: a for n, a in known.items() if n != "_v" and not art._EDITION.search(n.lower())}
         known["_v"] = 2
+    # Before 1.3.1 one could still match the other ("Mafia" and its Definitive Edition), and stayed that way: the ones
+    # where only one of the names says remaster are looked up again, once.
+    doubt = set()
+    if known["_v"] < 3:
+        ids = {n: a for n, a in known.items() if isinstance(a, int) and n != "_v"}
+        try:
+            on_steam = {i["appid"]: i.get("name") or "" for i in art.steam_items(sorted(set(ids.values())))} if ids else {}
+            doubt = {n for n, a in ids.items() if a in on_steam and art.remade(on_steam[a]) != art.remade(n)}
+            known["_v"] = 3
+        except (*NET_ERRORS, ValueError, TimeoutError):
+            pass  # next time
     # When Steam last didn't have a game: it may have come there since, so that's asked again after a month.
     now, none = time.time(), known.setdefault("_none", {})
     for name, appid in known.items():
         if appid is None:
             none.setdefault(name, now)
     missing = [g for g in games if g["artAppId"] is None
-               and (g["name"] not in known or now - none.get(g["name"], now) > NOT_ON_STEAM_FOR)]
+               and (g["name"] not in known or g["name"] in doubt or now - none.get(g["name"], now) > NOT_ON_STEAM_FOR)]
     if missing:
         _log(progress, f"Looking up {len(missing)} games on Steam")
     def look(name):
@@ -83,7 +95,9 @@ def _steam_appids(games, progress):
                 none.pop(name, None)
                 if appid is None:
                     none[name] = now
-    if missing:
+            elif name in doubt:
+                known["_v"] = 2  # what it had stays for now, and it's looked up next time
+    if missing or doubt or known["_v"] != version:
         config.write_cache("appids.json", known)
     for g in games:
         if g["artAppId"] is None:

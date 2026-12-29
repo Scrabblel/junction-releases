@@ -8,12 +8,13 @@ const platButton = t => (isPerfect(t) ? '<button class="pill plat-btn" id="perfe
 // ---------- noticing it ----------
 // Each time the library comes in, its counts are compared with the ones before. Only a game that was on its way and
 // now has them all counts: not one that was complete already, not one whose counts came in for the first time (a new
-// sign-in), and not one that lost its last locked achievement. What's still to be shown is kept in the preferences,
+// sign-in; unless you'd never played it before and just did: all of it in one go), and not one that lost its last
+// locked achievement. What's still to be shown is kept in the preferences,
 // so it isn't lost when Junction closes first; and so is what was celebrated, so a game gets it once (and again only
 // when it got new achievements and you unlocked those too).
 function perfectBefore() {
   const m = new Map();
-  for (const t of titles) for (const c of t.copies) if (c.achievements) m.set(c.id, c.achievements);
+  for (const t of titles) for (const c of t.copies) if (c.achievements || !c.playtimeMinutes) m.set(c.id, c.achievements || {});  // {}: not played yet
   return m;
 }
 function perfectNews(before, closed) {
@@ -22,8 +23,9 @@ function perfectNews(before, closed) {
   for (const t of titles) {
     if (!isPerfect(t)) continue;
     const was = t.copies.flatMap(c => Object.values(before.get(c.id) || {}));
-    if (!was.length || was.some(([done, all]) => all > 0 && done >= all)) continue;
-    const done = t.copies.some(c => Object.entries(c.achievements || {}).some(([who, n]) => {
+    const first = !was.length && played.has(t.id) && t.copies.every(c => before.has(c.id));
+    if ((!was.length && !first) || was.some(([done, all]) => all > 0 && done >= all)) continue;
+    const done = first || t.copies.some(c => Object.entries(c.achievements || {}).some(([who, n]) => {
       const old = before.get(c.id)?.[who];
       // From nothing to everything at once is a launcher that didn't answer before, unless you just played it.
       return old && n[0] >= n[1] && n[0] > old[0] && (old[0] > 0 || played.has(t.id));
@@ -66,9 +68,13 @@ const MOMENT = { count: 1.7, fly: 2.1, land: 2.65, rest: 5.5 };  // seconds from
 const momentPart = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
 // A picture that's ready to show, or null when it doesn't load. Asked for in the way that lets the page look into it
 // (see middleLight), and when its site doesn't allow that, as any other picture.
-const readyPicture = async src => (src ? await loadPicture(src, true) || await loadPicture(src, false) : null);
+async function readyPicture(src) {
+  if (!src) return null;
+  const img = await loadPicture(src, true);
+  return img === undefined ? null : img || await loadPicture(src, false) || null;  // undefined: too slow, also a second time
+}
 const loadPicture = (src, looking) => new Promise(ok => {
-  const img = new Image(), stop = setTimeout(() => ok(null), 5000);
+  const img = new Image(), stop = setTimeout(() => ok(undefined), 5000);
   img.alt = '';
   if (looking) img.crossOrigin = 'anonymous';
   img.onload = () => img.decode().catch(() => {}).then(() => { clearTimeout(stop); ok(img); });
@@ -86,16 +92,19 @@ function middleLight(img) {
     return sum / (d.length / 4) / 255;
   } catch { return null; }
 }
-// Shows it for a game; says whether it did (`free`: still a good time once the pictures are in).
+// Shows it for a game; says whether it did (`free`: still a good time once the pictures are in. With the button on its
+// page: when you're still there, with nothing else open).
 async function perfectMoment(t, free) {
   if (perfectMoment.busy) return false;
   perfectMoment.busy = true;
+  const from = state.view;
+  free ||= () => state.view === from && !document.querySelector('#layer > :not(.toast), #launch, #ctx');
   try {
     const a = t.art || {}, font = '850 100px "Hanken Grotesk"';
     const hero = await readyPicture(a.hero);
     const art = hero || await readyPicture(a.header) || await readyPicture(customCover(t) || a.cover);
     const [logo] = await Promise.all([hero && readyPicture(a.logo), document.fonts.load(font, '0123456789%').catch(() => {})]);
-    if (free && !free()) return false;
+    if (!free()) return false;
     showMoment(t, art, !hero, logo);
     return true;
   } finally { perfectMoment.busy = false; }

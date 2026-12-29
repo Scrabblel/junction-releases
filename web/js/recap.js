@@ -97,7 +97,7 @@ function recapPages(r) {
       <div class="rc-wall">${recapCovers(ranked, 18)}</div>
       <p class="rp-kicker">Junction</p>
       <h2 id="recap-title"><b>${r.year}</b> in games</h2>
-      <p class="rp-sub">${n ? 'What you played, what you unlocked, and what stood out.' : 'No games played this year yet.'}</p>
+      <p class="rp-sub">${n ? 'What you played, what you unlocked, and what stood out.' : `No games played in ${r.year}${r.year === new Date().getFullYear() ? ' yet' : ''}.`}</p>
     </div>`);
   if (!n) return pages;
   const lines = recapLaunchers(r, h), byGames = [...lines].sort((a, b) => b.games - a.games);
@@ -105,7 +105,7 @@ function recapPages(r) {
   pages.push(() => `
     <div class="rp rp-split">
       <div class="rp-text">
-        <p class="rp-kicker">This year</p>
+        <p class="rp-kicker">Your ${r.year}</p>
         <h2>You played <b data-to="${n}" data-suffix="">0</b> ${n === 1 ? 'game' : 'games'}</h2>
         <p class="rp-sub">${fresh.length ? `<b>${fresh.length}</b> of them ${fresh.length === 1 ? 'was' : 'were'} new to you. ` : ''}${byGames.length > 1 ? `On ${esc(andMore(byGames.map(l => l.name)))}.` : byGames.length ? `All on ${esc(byGames[0].name)}.` : ''}</p>
       </div>
@@ -159,7 +159,7 @@ function recapPages(r) {
         <div class="rp-text">
           <p class="rp-kicker">New to you</p>
           <h2><b data-to="${found.length}" data-suffix="">0</b> new ${found.length === 1 ? 'game' : 'games'}</h2>
-          <p class="rp-sub">Your best find: <b>${esc(found[0][0].name)}</b>, with ${esc(hours(found[0][1]))} this year.</p>
+          <p class="rp-sub">Your best find: <b>${esc(found[0][0].name)}</b>, with ${esc(hours(found[0][1]))} in ${r.year}.</p>
         </div>
         <div class="rc-mosaic${found.length < 5 ? ' few' : ''}">${recapCovers(found.map(f => f[0]), 10)}</div>
       </div>`);
@@ -173,7 +173,7 @@ function recapPages(r) {
           <p class="rp-kicker">Your longest streak</p>
           <h2><b data-to="${s.days}" data-suffix=" days">0 days</b> in a row</h2>
           <div class="rc-streak">${Array.from({ length: Math.min(s.days, 42) }, (_, i) => `<i style="--i:${i}"></i>`).join('')}${s.days > 42 ? '<small>…</small>' : ''}</div>
-          <p class="rp-sub">From ${esc(recapDate(s.start))} to ${esc(recapDate(end.toISOString().slice(0, 10)))}${games.length ? `, playing ${esc(andMore(games.map(t => t.name), 2))}` : ''}.</p>
+          <p class="rp-sub">From ${esc(recapDate(s.start))} to ${esc(recapDate(dayKey(end)))}${games.length ? `, playing ${esc(andMore(games.map(t => t.name), 2))}` : ''}.</p>
           ${games.length ? `<div class="rc-row small">${recapCovers(games, 6)}</div>` : ''}
         </div>`);
     }
@@ -183,7 +183,7 @@ function recapPages(r) {
       <h2>Your most played</h2>
       <ol class="rc-top">${r.top.map((t, i) => `<li style="--i:${i}; ${lineVar(t.launcher)}"><span class="rc-n">${i + 1}</span><span class="rc-cover">${coverArt(t)}</span>
         <span class="rc-name"><b>${esc(t.name)}</b><small>${esc(hours(t.playtimeMinutes))} in all</small></span></li>`).join('')}</ol>
-      <p class="rp-note">Launchers count hours over all years, not per year: these are the games you played this year with the most hours.</p>
+      <p class="rp-note">Launchers count hours over all years, not per year: these are the games you played in ${r.year} with the most hours.</p>
     </div>`);
   if (lines.length > 1) {
     const lMax = lines[0].value, l0 = lines[0];
@@ -298,7 +298,7 @@ function recapLaunchers(r, h) {
 function recapCard(r) {
   const v = r.review, h = recapHours(r), lines = recapLaunchers(r, h);
   const top = h?.top[0]?.[0] || r.top[0], a = top?.art || {};
-  const topTime = h?.top[0] ? `${hours(h.top[0][1])} this year` : top ? `${hours(top.playtimeMinutes)} in all` : '';
+  const topTime = h?.top[0] ? `${hours(h.top[0][1])} in ${r.year}` : top ? `${hours(top.playtimeMinutes)} in all` : '';
   const stat = (n, label) => `<div class="rk"><b>${esc(String(n))}</b><span>${esc(label)}</span></div>`;
   const stats = [
     h && stat(`${h.total.toLocaleString('en-GB')} h`, 'played'),
