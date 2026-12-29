@@ -57,6 +57,7 @@ function sessionCard(id) {
   const minutes = counted > 0 ? counted : seen;
   const unlocked = Math.max(0, unlockedOf(t) - s.unlocked);
   if (minutes < 1 && !unlocked) return;
+  if (perfectDue(t)) return;  // it was the last achievement: that gets its own moment (perfect.js)
   // Out of sight (in the tray, say): it waits until Junction is on screen again.
   if (document.hidden) return document.addEventListener('visibilitychange', () => showSessionCard(t, minutes, unlocked), { once: true });
   showSessionCard(t, minutes, unlocked);

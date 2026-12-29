@@ -31,7 +31,7 @@ const clLogos = t => [...new Set([...t.copies].sort((a, b) => isInstalled(b) - i
 function classicRows(sel) {
   const games = classicList();
   const row = t => `<button class="cl-row${isInstalled(t) ? '' : ' off'}" data-cl-pick="${esc(t.id)}"${t.id === sel?.id ? ' aria-current="true"' : ''}>
-      <span class="nm">${esc(t.name)}</span>${t.playtimeMinutes ? `<span class="h">${esc(hours(t.playtimeMinutes))}</span>` : ''}<span class="lg">${clLogos(t)}</span></button>`;
+      <span class="nm">${esc(t.name)}</span>${platInline(t)}${t.playtimeMinutes ? `<span class="h">${esc(hours(t.playtimeMinutes))}</span>` : ''}<span class="lg">${clLogos(t)}</span></button>`;
   const picked = state.genre || state.collection || clFilter() === 'hidden';
   if (!games.length) return `<p class="cl-empty">${state.clQuery ? 'No games match that name.'
     : state.collection && !state.genre && clFilter() === 'all' ? `Nothing in “${esc(state.collection)}” yet. Right-click a game to add it.`
@@ -119,7 +119,7 @@ function classicFeatHtml() {
             <span class="cc-label">${!t.lastPlayed ? 'Installed' : i ? 'Recently played' : 'Continue'}</span>
             <h2>${esc(t.name)}</h2>
             <p class="cl-feat-meta">${esc(meta || launcherNames(t))} ${launcherBadge(t)}</p>
-            ${ach ? `<p class="cl-feat-meta">${ach[1][0]} of ${ach[1][1]} achievements</p>` : ''}
+            ${ach ? `<p class="cl-feat-meta">${platInline(t)} ${ach[1][0]} of ${ach[1][1]} achievements</p>` : ''}
             ${news ? `<button class="cl-feat-news" data-open="${esc(t.id)}" data-tab="news"><i>${newsKind(news)} · ${esc(whenLower(news.date))}</i>${esc(news.title)}</button>` : ''}
             <div class="cc-btns">
               <button class="pill primary${on ? '' : ' install'}" data-quick="${esc(t.id)}">${on ? ICON.play : ICON.download}<span>${on ? 'Play' : 'Install'}</span></button>
@@ -161,7 +161,7 @@ function classicHomeHtml() {
   const capsule = g => {
     const a = g.art || {}, img = a.header || a.hero || customCover(g) || a.cover;
     return `<button class="cl-cap${isInstalled(g) ? '' : ' off'}" data-open="${esc(g.id)}" data-focus="${esc(g.id)}" style="${lineVar(g.launcher)}">
-            <span class="img">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span class="ph">${esc(initials(g.name))}</span>`}${launcherBadge(g)}</span>
+            <span class="img">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span class="ph">${esc(initials(g.name))}</span>`}${launcherBadge(g)}${platBadge(g)}</span>
             <span class="nm">${esc(g.name)}</span>
             <span class="sub">${esc([g.playtimeMinutes && hours(g.playtimeMinutes), g.lastPlayed && when(g.lastPlayed)].filter(Boolean).join(' · ') || (isInstalled(g) ? 'Installed' : 'Not installed'))}</span>
           </button>`;

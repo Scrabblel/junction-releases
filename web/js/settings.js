@@ -123,6 +123,10 @@ async function profileMenu(page = 'main') {
         info: `While you play a game from your library, the Xbox button${info.overlayKeyTaken ? ` (another program already uses ${info.overlayKey})` : ` or ${info.overlayKey}`} opens a panel over it: your play time, `
           + 'the game’s achievements, Steam friends who are online, a note for the game, a reminder to stop, and buttons to close '
           + 'the game or open Junction. It works over games in a window or in borderless full screen.' },
+      { ...prefToggle('perfectMoment', 'Celebrate a game at 100%', ['Junction won’t celebrate by itself anymore. The 100% button on the game’s page still does.',
+        'When you unlock a game’s last achievement, Junction now celebrates it.'], () => { if (!prefs.perfectMoment) { prefs.perfectDue = []; savePrefs(); } }),
+        info: 'When you unlock the last achievement of a game, Junction fills the screen with it once you’ve closed the game. '
+          + 'It works for Steam, GOG, Epic, EA and Ubisoft games. You can watch it again with the 100% button on the game’s page.' },
       toggle('startWithWindows', 'Start with Windows', info.startWithWindows,
         ['Junction won’t start with Windows anymore.', 'Junction now starts when you sign in to Windows.']),
       info.tray && { ...toggle('startInTray', 'Start in the tray', info.startInTray,

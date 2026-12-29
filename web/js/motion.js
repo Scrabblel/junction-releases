@@ -132,7 +132,7 @@ function queueTrailer(appid, stage = null) {
     const m = await mediaFor(String(appid));
     const bd = stage || $('#backdrop');
     // Not while a game is being played (it needs the computer more), or the window is out of sight.
-    if (!m?.clip || !bd?.isConnected || queueTrailer.want !== want || queueTrailer.stage !== stage || anyGamePlaying() || !trailersMayPlay()) return;
+    if (!m?.clip || !bd?.isConnected || queueTrailer.want !== want || queueTrailer.stage !== stage || anyGamePlaying() || !trailersMayPlay() || $('#layer .moment')) return;
     const v = document.createElement('video');
     v.className = 'trailer';
     v.muted = true; v.loop = true; v.playsInline = true;

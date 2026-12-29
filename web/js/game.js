@@ -52,6 +52,7 @@ const gameButtonsHtml = (t, b) => `
                : `<button class="pill primary big install" id="install">${ICON.download}<span>Install</span></button>`}
           <button class="pill round" id="fav" aria-pressed="${isFav(t)}" title="${isFav(t) ? 'Remove from favourites' : 'Add to favourites'}" aria-label="Favourite">${isFav(t) ? ICON.star : ICON.starLine}</button>
           <button class="pill round" data-menu="${esc(t.id)}" aria-label="More for ${esc(t.name)}">···</button>
+          ${platButton(t)}
           ${b.choice}`;
 const gameNotesHtml = (t, b) => `
         <span class="upd-note" id="upd-note" data-game="${esc(t.id)}" data-was="${esc(updateNoteHtml(updateOf(t)))}">${updateNoteHtml(updateOf(t))}</span>

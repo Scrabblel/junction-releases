@@ -8,7 +8,7 @@ function loadPrefs(saved) {
                      launcherOrder: LAUNCHER_ORDER.slice(), collections: [], density: 'covers', theme: 'dark',
                      layout: 'console', style: 'junction',
                      uninstalledOpen: true, showFilters: false, accountsOpen: false, playWith: {}, wishAdded: {}, wishSort: 'cut',
-                     trailers: true, trailersFocus: true, smartCollections: false, smart: [], statsCards: null, storeSections: null, homeSections: null, notInterested: [] };
+                     trailers: true, trailersFocus: true, perfectMoment: true, perfectSeen: {}, perfectDue: [], smartCollections: false, smart: [], statsCards: null, storeSections: null, homeSections: null, notInterested: [] };
   try {
     const start = { ...defaults }, p = Object.assign(defaults, saved || JSON.parse(localStorage.getItem(PREFS_KEY)) || {});
     // A list that isn't one (a file changed by hand, a damaged backup) would stop every page: start that one over.

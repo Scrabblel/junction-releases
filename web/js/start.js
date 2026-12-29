@@ -220,6 +220,7 @@ $('#win-ctl').addEventListener('click', e => {
     // Just updated: what's new, once the opening animation is over. (After the above: both save settings.)
     .then(set => host.whatsNew().then(info => {
       if (info) setTimeout(() => whatsNewDialog(info), 1500);
+      perfectSoon(4000);  // one that was still waiting when Junction closed
       if (set) setTimeout(recapInvite, info ? 2500 : 1800);  // not right after the first setup: next time
     }))
     .catch(() => {});

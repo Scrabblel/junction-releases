@@ -212,6 +212,7 @@ document.addEventListener('click', e => {
     case 'play': case 'install': return g && startGame(g);
     case 'forget-choice': forgetChoice(g); savePrefs(); redrawShown(); return startGame(g);
     case 'fav': return toggleFav(g);
+    case 'perfect': return g && perfectMoment(g);
     case 'hide': return toggleHide(g);
     case 'uninstall': return uninstallDialog(g);
     case 'cover': return coverDialog(g);
@@ -532,9 +533,9 @@ function stampScan() {
   $('#rescan').title = `Rescan launchers (last scan ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })})`;
 }
 async function rescan() {
-  const fresh = await host.rescan();
+  const fresh = await host.rescan(), before = perfectBefore();
   if (!fresh) return toast('Preview only: this snapshot was scanned on your PC. The app rescans your launchers live.');
-  lib = fresh; buildTitles(); stampScan(); redrawWhenFree($('#main').scrollTop);
+  lib = fresh; buildTitles(); stampScan(); perfectNews(before); redrawWhenFree($('#main').scrollTop);
   toast(`Found ${lib.games.length} games.${steamQuiet() ? ' Steam isn’t answering, so what’s on it is from before.' : ''}`);
 }
 
@@ -588,8 +589,8 @@ function redrawWhenFree(y) {
 }
 window.junctionRefresh = async (what, info) => {
   if (what === 'library') {
-    const before = sessionBefore();
-    lib = await host.library();
+    const fresh = await host.library(), before = sessionBefore(), counts = perfectBefore();
+    lib = fresh;
     // Games installed or removed while the app was open.
     const say = (list, verb) => list && list.length && toast(`${list.length > 2 ? `${list.length} games` : list.join(' and ')} ${list.length > 1 ? 'are' : 'is'} ${verb}.`);
     say(info?.installed, 'installed and ready to play');
@@ -598,6 +599,7 @@ window.junctionRefresh = async (what, info) => {
     for (const id of info?.played || []) { if (achData) delete achData.games[id]; delete achWaits[id]; }
     const y = $('#main').scrollTop;
     buildTitles(); stampScan();
+    perfectNews(counts, info?.closed);
     sessionNews(before, info?.closed);
     // Don't pull the page out from under someone typing or reading a menu.
     redrawWhenFree(y);

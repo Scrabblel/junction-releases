@@ -4,8 +4,8 @@ function tile(g, big, opts = {}) {
   const on = isInstalled(g);
   return `
     <button class="tile${on ? '' : ' off'}${big ? ' big' : ''}" style="${lineVar(g.launcher)}" data-open="${esc(g.id)}" data-focus="${esc(g.id)}"${opts.tab ? ` data-tab="${opts.tab}"` : ''}
-            aria-label="${esc(g.name)}${on ? '' : ', not installed'}${opts.chip ? `, ${esc(opts.chip.join(', '))}` : ''}">
-      <span class="art">${coverArt(g)}${isFav(g) ? `<span class="fav-dot">${ICON.star}</span>` : ''}${launcherBadge(g)}${opts.chip ? `<span class="upd"><b>${esc(opts.chip[0])}</b>${esc(opts.chip[1])}</span>` : ''}
+            aria-label="${esc(g.name)}${on ? '' : ', not installed'}${isPerfect(g) ? ', every achievement unlocked' : ''}${opts.chip ? `, ${esc(opts.chip.join(', '))}` : ''}">
+      <span class="art">${coverArt(g)}${isFav(g) ? `<span class="fav-dot">${ICON.star}</span>` : ''}${platBadge(g)}${launcherBadge(g)}${opts.chip ? `<span class="upd"><b>${esc(opts.chip[0])}</b>${esc(opts.chip[1])}</span>` : ''}
         <span class="play-hint" data-quick="${esc(g.id)}" title="${on ? 'Play' : 'Install'}">${on ? ICON.play : ICON.download}</span></span>
       <span class="cap">${esc(g.name)}</span>
     </button>`;
@@ -18,7 +18,7 @@ function listRow(g) {
     <button class="lrow${on ? '' : ' off'}" style="${lineVar(g.launcher)}" data-open="${esc(g.id)}" data-focus="${esc(g.id)}">
       <i class="stripe"></i>
       <span class="thumb">${coverArt(g)}</span>
-      <span class="n">${isFav(g) ? `<span class="fav-inline">${ICON.star}</span>` : ''}${esc(g.name)}</span>
+      <span class="n">${isFav(g) ? `<span class="fav-inline">${ICON.star}</span>` : ''}${esc(g.name)}${platInline(g)}</span>
       <span class="l">${esc(launcherNames(g))}</span>
       <span class="num">${esc(hours(g.playtimeMinutes) || '–')}</span>
       <span class="num">${esc(on ? (when(g.lastPlayed) || 'Installed') : 'Not installed')}</span>
