@@ -2,16 +2,27 @@
 
 **All your PC games in one place.** Junction is a free game launcher for Windows. It puts the games from all your launchers in one library, starts them for you, and watches prices in the official stores.
 
-**[⬇ Download the latest version](https://github.com/scrabblel/junction-releases/releases/latest)** (the `JunctionSetup-….exe` file under *Assets*)
+**[⬇ Download the latest version](https://github.com/scrabblel/junction-releases/releases/latest)** (the `JunctionSetup-….exe` file under *Assets*, for Windows 10 and 11)
 
-Junction is free and open source, under the GPL-3.0. The code is in this repository; see [Build it yourself](#build-it-yourself).
+Junction is free and open source, under the GPL-3.0, with no account, no ads and no tracking. The code is in this repository; see [Build it yourself](#build-it-yourself).
 
----
+![Junction's Home in the Console layout: the game you're on fills the window, with your latest games underneath](docs/images/home.jpg)
 
-<img width="2559" height="1391" alt="image" src="https://github.com/user-attachments/assets/34512048-52e1-4a29-9327-0a5ffeb00594" />
+## Pick the layout that suits you
 
+**Console**, above, has big covers and is made for a controller. The other two:
 
----
+| Classic: your games in a list on the left | Big screen: full screen, for your TV |
+|---|---|
+| ![A game's page in the Classic layout](docs/images/classic.jpg) | ![Home in the Big screen layout](docs/images/big-screen.jpg) |
+
+## A closer look
+
+| Store: official stores only, with the lowest price ever | Stats: what you play, and when |
+|---|---|
+| ![The Store, with a game picked for you and deals from your wishlist](docs/images/store.jpg) | ![Stats, with hours per day and per month](docs/images/stats.jpg) |
+| **100%: Junction celebrates when you unlock everything** | **Your year in games, on a card you can save** |
+| ![The celebration for a game with every achievement unlocked](docs/images/celebration.jpg) | ![The last page of the year recap](docs/images/recap.jpg) |
 
 ## What it does
 
